@@ -1,0 +1,296 @@
+// Everything here comes from the two Firebase configs in prod (Native Checkout + Paywall Drawer, doc "Prod Configs")
+// and from GROW-1626 for the real prices. The CMS stores one flat map of defaults and, per entry point, only the
+// keys it changes. Whatever an entry point doesn't change, it takes from the default.
+
+export type PlanId = 'reader' | 'insider' | 'insider_plus' | 'all_access' | 'lifetime';
+export type Cadence = 'year' | 'month' | 'once';
+
+export type Plan = {
+  id: PlanId;
+  checkoutId: string; // what checkout gets; fixed
+  rank: number; // higher = more access. Members only see plans above theirs
+  cadence: Cadence;
+  price: number; // price in code, the real billed amount per cadence
+  name: string; // how the CMS refers to the plan (the default display title can change, this doesn't)
+};
+
+export const PLANS: Plan[] = [
+  { id: 'reader', checkoutId: 'reader', rank: 0, cadence: 'year', price: 36, name: 'Articles' },
+  { id: 'insider', checkoutId: 'insider', rank: 1, cadence: 'month', price: 14.99, name: 'Monthly' },
+  { id: 'insider_plus', checkoutId: 'insider-plus', rank: 2, cadence: 'year', price: 149, name: 'Annual' },
+  { id: 'all_access', checkoutId: 'all-access', rank: 3, cadence: 'year', price: 249, name: 'All Access' },
+  { id: 'lifetime', checkoutId: 'lifetime', rank: 4, cadence: 'once', price: 2000, name: 'Lifetime' },
+];
+export const plan = (id: PlanId) => PLANS.find((p) => p.id === id)!;
+// plans a member can be on today (Lifetime has nothing above it)
+export const MEMBER_PLANS: PlanId[] = ['reader', 'insider', 'insider_plus', 'all_access'];
+
+export type BadgeStyle = 'none' | 'default' | 'red' | 'inverse';
+export type Badge = { style: BadgeStyle; text: string };
+export type Discount = { code: string; pct: number } | null;
+export type Display = 'whole' | 'charm' | 'decimal';
+export type Method = 'card' | 'apple' | 'google';
+export type Value = string | number | boolean | string[] | Badge | Discount | null;
+export type Values = Record<string, Value>;
+
+// ---------- entry points ----------
+export type InitiatorId =
+  | 'episode'
+  | 'episode_all_access'
+  | 'video'
+  | 'movie'
+  | 'movieTickets'
+  | 'article'
+  | 'article_cta'
+  | 'mailbag'
+  | 'homepage'
+  | 'upgradeButton'
+  | 'signUpButton'
+  | 'referralUpgrade'
+  | 'manageMembershipOffer';
+export type Scope = 'default' | 'profile' | InitiatorId;
+
+export type Behind = 'video' | 'article' | 'home' | 'movie' | 'show' | 'account';
+export type Initiator = { id: InitiatorId; name: string; where: string; group: 'content' | 'account'; behind: Behind };
+
+export const INITIATORS: Initiator[] = [
+  { id: 'episode', name: 'Episode', where: 'Someone opens a members-only episode.', group: 'content', behind: 'video' },
+  { id: 'episode_all_access', name: 'All Access episode', where: 'Someone opens an episode only All Access members can watch.', group: 'content', behind: 'video' },
+  { id: 'video', name: 'Video', where: 'Someone opens a members-only video.', group: 'content', behind: 'video' },
+  { id: 'movie', name: 'Movie', where: 'Someone presses play on a members-only movie.', group: 'content', behind: 'movie' },
+  { id: 'movieTickets', name: 'Movie tickets', where: 'Someone goes to get free movie tickets.', group: 'content', behind: 'movie' },
+  { id: 'article', name: 'Article', where: 'Someone hits the limit on a members-only article.', group: 'content', behind: 'article' },
+  { id: 'article_cta', name: 'Article button', where: 'Someone taps the subscribe button inside an article.', group: 'content', behind: 'article' },
+  { id: 'mailbag', name: 'Mailbag', where: 'Someone tries to send a Mailbag question.', group: 'content', behind: 'show' },
+  { id: 'homepage', name: 'Homepage', where: 'Someone subscribes from the homepage.', group: 'content', behind: 'home' },
+  { id: 'upgradeButton', name: 'Upgrade button', where: 'A member taps Upgrade in the header or menu.', group: 'account', behind: 'home' },
+  { id: 'signUpButton', name: 'Sign up button', where: 'Someone taps Sign Up in the header.', group: 'account', behind: 'home' },
+  { id: 'referralUpgrade', name: 'Referral upgrade', where: 'Someone comes in from a member’s referral link.', group: 'account', behind: 'home' },
+  { id: 'manageMembershipOffer', name: 'Manage Membership offer', where: 'A member taps the offer card on Manage Membership.', group: 'account', behind: 'account' },
+];
+export const initiator = (id: string) => INITIATORS.find((i) => i.id === id);
+export const scopeName = (s: Scope) => (s === 'default' ? 'Default' : s === 'profile' ? 'Profile' : initiator(s)!.name);
+
+// ---------- settings ----------
+// One flat key per setting. Plan settings are plan.<id>.<field>.
+export type Section = 'rollout' | 'paywall' | 'plans' | 'checkout' | 'upgrade';
+export type Layout = 'drawer' | 'sheet' | 'modal';
+export type FieldDef = { label: string; section: Section; help?: string };
+
+export const FIELDS: Record<string, FieldDef> = {
+  'rollout.native': { label: 'Pay without leaving the page', section: 'rollout' },
+  'rollout.traffic': { label: 'Shown to', section: 'rollout' },
+  'paywall.layout': { label: 'Layout', section: 'paywall' },
+  'paywall.title': { label: 'Title', section: 'paywall' },
+  'paywall.upgradeTitle': { label: 'Title for members upgrading', section: 'paywall', help: 'Leave empty to show the title.' },
+  'paywall.subtitle': { label: 'Line under the button', section: 'paywall' },
+  'paywall.cta': { label: 'Button', section: 'paywall', help: 'A plan with its own button label uses that one when it’s selected.' },
+  'plans.list': { label: 'Plans shown', section: 'plans' },
+  'plans.preselect': { label: 'Selected when it opens', section: 'plans' },
+  'checkout.dismiss': { label: 'Close link for members', section: 'checkout', help: 'Members who don’t want to upgrade.' },
+  'checkout.freeMember': { label: 'Close link for everyone else', section: 'checkout', help: 'People without a paid plan.' },
+  'checkout.express': { label: 'Express checkout heading', section: 'checkout' },
+  'checkout.success': { label: 'Success message', section: 'checkout' },
+  'checkout.methods': { label: 'Payment methods', section: 'checkout' },
+  'upgrade.offerHeading': { label: 'Heading', section: 'upgrade' },
+  'upgrade.offerLabel': { label: 'Plan label', section: 'upgrade' },
+  'upgrade.offerCta': { label: 'Button', section: 'upgrade' },
+  'upgrade.cta': { label: 'Button', section: 'upgrade' },
+  'upgrade.upgrading': { label: 'While upgrading', section: 'upgrade' },
+  'upgrade.success': { label: 'When it’s done', section: 'upgrade' },
+  'upgrade.credit': { label: 'Credit line', section: 'upgrade' },
+  'upgrade.dueToday': { label: 'Due today line', section: 'upgrade' },
+};
+export const PLAN_FIELDS: Record<string, string> = {
+  title: 'Display title',
+  desc: 'Description',
+  cta: 'Button',
+  badge: 'Badge',
+  discount: 'Discount',
+  discountBadge: 'Discount badge',
+  display: 'Price display',
+  actual: 'Actual price',
+};
+export function fieldLabel(key: string): string {
+  if (key.startsWith('plan.')) {
+    const [, id, f] = key.split('.');
+    return `${plan(id as PlanId).name} · ${PLAN_FIELDS[f]}`;
+  }
+  return FIELDS[key]?.label ?? key;
+}
+export function fieldSection(key: string): Section {
+  return key.startsWith('plan.') ? 'plans' : FIELDS[key].section;
+}
+export const SECTION_NAMES: Record<Section, string> = {
+  rollout: 'Who gets it',
+  paywall: 'Paywall',
+  plans: 'Plans',
+  checkout: 'Checkout',
+  upgrade: 'Upgrade',
+};
+// Profile only has plans and discounts
+export const profileAllows = (key: string) => key === 'plans.list' || /^plan\.\w+\.(discount|discountBadge)$/.test(key);
+
+const pk = (id: PlanId, f: string) => `plan.${id}.${f}`;
+function planDefaults(id: PlanId, v: { title: string; desc: string; cta?: string; badge?: Badge; discount?: Discount }): Values {
+  return {
+    [pk(id, 'title')]: v.title,
+    [pk(id, 'desc')]: v.desc,
+    [pk(id, 'cta')]: v.cta ?? '',
+    [pk(id, 'badge')]: v.badge ?? { style: 'none', text: '' },
+    [pk(id, 'discount')]: v.discount ?? null,
+    [pk(id, 'discountBadge')]: false,
+    [pk(id, 'display')]: 'whole',
+    [pk(id, 'actual')]: null,
+  };
+}
+
+export const DEFAULTS: Values = {
+  // Not in the checkout config: video and episode_all_access have no entry there. Treated as On; check with dev.
+  'rollout.native': true,
+  'rollout.traffic': 100,
+  'paywall.layout': 'drawer',
+  'paywall.title': 'Get 50% Off Annual Plans',
+  'paywall.upgradeTitle': '',
+  'paywall.subtitle': 'Cancel anytime.',
+  'paywall.cta': 'CONTINUE TO PAYMENT',
+  'plans.list': ['insider', 'insider_plus', 'all_access'],
+  'plans.preselect': '',
+  ...planDefaults('reader', { title: 'Articles', desc: 'All articles. No premium video access.', cta: 'START YOUR TRIAL', badge: { style: 'default', text: '7-DAY TRIAL' } }),
+  ...planDefaults('insider', { title: 'Monthly', desc: 'All articles, films, shows & documentaries.' }),
+  ...planDefaults('insider_plus', { title: 'Annual', desc: 'All articles, films, shows & documentaries.', badge: { style: 'red', text: 'MOST POPULAR' }, discount: { code: 'bf', pct: 52 } }),
+  ...planDefaults('all_access', { title: 'All Access', desc: 'Full content library, plus private Q&As with hosts.', cta: 'CONTINUE TO PAYMENT', discount: { code: 'bf', pct: 52 } }),
+  ...planDefaults('lifetime', { title: 'Lifetime Membership', desc: 'Enjoy lifetime access to every All Access benefit, with no renewal fees.', cta: 'JOIN FOR LIFE' }),
+  'checkout.dismiss': 'Maybe Later',
+  'checkout.freeMember': 'Continue as a free member',
+  'checkout.express': 'EXPRESS CHECKOUT',
+  'checkout.success': 'Welcome to The Daily Wire',
+  'checkout.methods': ['card', 'apple', 'google'],
+  'upgrade.offerHeading': 'Last chance: Upgrade for {discount}',
+  'upgrade.offerLabel': '{plan} Special Offer',
+  'upgrade.offerCta': 'Upgrade Now',
+  'upgrade.cta': 'Confirm Upgrade',
+  'upgrade.upgrading': 'Upgrading...',
+  'upgrade.success': 'Upgrade Successful',
+  'upgrade.credit': 'Your {currentPlan} Credit',
+  'upgrade.dueToday': 'Due Today',
+};
+
+// What prod changes per entry point. Values equal to the default count as inherited (e.g. every
+// "includePlans" that is just Monthly, Annual, All Access).
+export const SEED_OVERRIDES: Partial<Record<Scope, Values>> = {
+  episode: { 'checkout.dismiss': 'Continue to Watch' },
+  episode_all_access: {
+    'plans.list': ['all_access'],
+    'paywall.title': 'Get unlimited access to everything Daily Wire',
+  },
+  movie: { 'checkout.dismiss': 'Continue to Watch' },
+  movieTickets: {
+    'checkout.dismiss': 'Continue to Tickets',
+    'plans.preselect': 'all_access',
+    'paywall.title': 'Get Full Access + 1 Free Movie Ticket',
+    'paywall.upgradeTitle': 'Get Full Access + 1 Free Movie Ticket',
+    'plan.insider_plus.badge': { style: 'inverse', text: 'MOST POPULAR' },
+  },
+  article: {
+    'rollout.native': false,
+    'paywall.layout': 'sheet',
+    'checkout.dismiss': 'Continue to Read',
+    'plans.list': ['reader', 'insider_plus', 'all_access'],
+    'paywall.title': 'Get 50% off plans with video',
+    'plan.insider_plus.title': 'Articles + Video',
+    'plan.all_access.title': 'Full Access',
+  },
+  article_cta: {
+    'plans.list': ['reader', 'insider_plus', 'all_access'],
+    'plans.preselect': 'insider_plus',
+    'plan.insider_plus.title': 'Articles + Video',
+    'plan.all_access.title': 'Full Access',
+  },
+  mailbag: {
+    'plans.list': ['all_access'],
+    'plans.preselect': 'all_access',
+    'paywall.title': 'Subscribe to Send a Mailbag Question',
+    'paywall.upgradeTitle': 'Upgrade to All Access to Send a Mailbag Question',
+  },
+  homepage: { 'rollout.native': false, 'rollout.traffic': 0 },
+  signUpButton: { 'rollout.native': false },
+  manageMembershipOffer: {
+    'plans.list': ['all_access'],
+    'paywall.upgradeTitle': 'Save $124.50. Get Everything.',
+    'plan.all_access.discount': { code: 'all_access_upgrade_50_offer', pct: 50 },
+    'plan.all_access.discountBadge': true,
+  },
+};
+
+// ---------- Manage Membership offer cards ----------
+export type OfferCard = {
+  id: string;
+  on: boolean;
+  sourcePlans: PlanId[];
+  targetPlan: PlanId;
+  image: string;
+  alt: string;
+  badge: { show: boolean; text: string; style: Exclude<BadgeStyle, 'none'> };
+  headline: string;
+  details: string;
+  cta: string;
+  discountBadge: boolean;
+};
+export const SEED_OFFERS: OfferCard[] = [
+  {
+    id: 'mm1',
+    on: true,
+    sourcePlans: ['reader', 'insider', 'insider_plus'],
+    targetPlan: 'all_access',
+    image: 'img/mm-offer.jpg',
+    alt: 'Save $124.50. Get Everything',
+    badge: { show: true, text: 'EXCLUSIVE FIRST-YEAR OFFER', style: 'inverse' },
+    headline: 'Save $124.50. Get Everything.',
+    details: 'Upgrade to All Access for more of the hosts you love and none of the ads. $124.50 for your first year (normally $249).',
+    cta: 'Upgrade Now',
+    discountBadge: true,
+  },
+];
+
+// ---------- A/B tests ----------
+export type Variant = { id: string; name: string; split: number; values: Values };
+export type Test = { id: string; scope: InitiatorId; name: string; status: 'draft' | 'live' | 'ended'; started?: string; variants: Variant[] };
+export const SEED_TESTS: Test[] = [
+  {
+    id: 't1',
+    scope: 'episode',
+    name: 'Charm prices',
+    status: 'live',
+    started: 'Dec 1, 2026',
+    variants: [
+      { id: 'a', name: 'Original', split: 50, values: {} },
+      {
+        id: 'b',
+        name: 'Charm prices',
+        split: 50,
+        values: { 'plan.insider.display': 'charm', 'plan.insider_plus.display': 'charm', 'plan.all_access.display': 'charm' },
+      },
+    ],
+  },
+];
+
+// ---------- Recurly (simulated lookup) ----------
+export const RECURLY: Record<string, { pct: number; plans: PlanId[] }> = {
+  bf: { pct: 52, plans: ['insider_plus', 'all_access'] },
+  all_access_upgrade_50_offer: { pct: 50, plans: ['all_access'] },
+  spring30: { pct: 30, plans: ['insider', 'insider_plus', 'all_access'] },
+  readers20: { pct: 20, plans: ['reader'] },
+};
+export type CodeCheck = { state: 'ok' | 'pct' | 'plan' | 'missing'; pct?: number };
+export function checkCode(d: Discount, id: PlanId): CodeCheck | null {
+  if (!d || !d.code.trim()) return null;
+  const r = RECURLY[d.code.trim()];
+  if (!r) return { state: 'missing' };
+  if (!r.plans.includes(id)) return { state: 'plan', pct: r.pct };
+  if (r.pct !== d.pct) return { state: 'pct', pct: r.pct };
+  return { state: 'ok', pct: r.pct };
+}
+
+export const PUBLISHED_AT = 'Dec 3, 2026 at 2:14 PM';
+export const ME = 'Henrique Menezzo';
