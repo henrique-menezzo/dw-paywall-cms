@@ -3,13 +3,13 @@ import { Fa } from './Icon';
 import { MEMBER_PLANS, PLANS, plan, type Discount, type OfferCard, type PlanId } from '../data';
 import { money } from '../price';
 import { get, useDraft, useStore } from '../store';
-import { Chips, Plain, Seg, Text, Toggle, cx } from './Setting';
+import { Card, Chips, cx, Plain, Seg, Text, Toggle } from './Setting';
 
 const B = import.meta.env.BASE_URL + 'img/';
 const src = (img: string) => (img.startsWith('img/') ? B + img.slice(4) : img);
 
 // one Manage Membership offer card: who sees it, what it upgrades them to, and the card itself
-function Card({ o, onBack, many }: { o: OfferCard; onBack: () => void; many: boolean }) {
+function OfferEditor({ o, onBack, many }: { o: OfferCard; onBack: () => void; many: boolean }) {
   const edit = useStore((s) => s.editOffer);
   const remove = useStore((s) => s.removeOffer);
   const add = useStore((s) => s.addOffer);
@@ -27,13 +27,16 @@ function Card({ o, onBack, many }: { o: OfferCard; onBack: () => void; many: boo
   return (
     <div className="pd">
       {many && (
-        <button type="button" className="back" onClick={onBack}>
-          <Fa icon={faArrowLeft} size={12} /> All offer cards
-        </button>
+        <div className="pd-top">
+          <button type="button" className="back" onClick={onBack}>
+            <Fa icon={faArrowLeft} size={12} /> All offer cards
+          </button>
+        </div>
       )}
+      <Card title="Offer">
       <div className="f is-row">
         <span className="f-label">Show this card</span>
-        <Toggle on={o.on} set={(on) => e({ on })} />
+        <Toggle on={o.on} set={(on) => e({ on })} name="Show this card" />
       </div>
       <Plain label="Who sees it" hint={bad.length ? undefined : 'Members on these plans see it on Manage Membership.'}>
         <Chips<PlanId>
@@ -59,6 +62,12 @@ function Card({ o, onBack, many }: { o: OfferCard; onBack: () => void; many: boo
           <Fa icon={faChevronDown} size={11} />
         </label>
       </Plain>
+      <div className="f is-row">
+        <span className="f-label">{disc ? `Show “${disc.pct}% OFF” on the card` : 'Show the discount on the card'}</span>
+        <Toggle on={o.discountBadge} set={(on) => e({ discountBadge: on })} name="Show the discount on the card" />
+      </div>
+      </Card>
+      <Card title="Image">
       <Plain label="Image">
         <div className="img">
           {o.image ? <img src={src(o.image)} alt={o.alt} /> : <span>16:9, 1920×1080 or larger</span>}
@@ -75,6 +84,8 @@ function Card({ o, onBack, many }: { o: OfferCard; onBack: () => void; many: boo
         </div>
         <input className="i" value={o.alt} placeholder="Alt text: what the image says" aria-label="Alt text" onChange={(ev) => e({ alt: ev.target.value })} />
       </Plain>
+      </Card>
+      <Card title="Text">
       <Plain label="Badge">
         <div className="badge-ctl">
           <Seg
@@ -107,10 +118,7 @@ function Card({ o, onBack, many }: { o: OfferCard; onBack: () => void; many: boo
       <Plain label="Button">
         <Text value={o.cta} set={(v) => e({ cta: v as string })} />
       </Plain>
-      <div className="f is-row">
-        <span className="f-label">{disc ? `Show “${disc.pct}% OFF” on the card` : 'Show the discount on the card'}</span>
-        <Toggle on={o.discountBadge} set={(on) => e({ discountBadge: on })} />
-      </div>
+      </Card>
       <div className="pd-foot">
         <button type="button" className="link" onClick={add}>
           Add another card
@@ -138,9 +146,9 @@ export function OfferCards() {
   const setPv = useStore((s) => s.setPv);
   const many = offers.length > 1;
   const cur = offers.find((o) => o.id === open) ?? (!many ? offers[0] : undefined);
-  if (cur) return <Card o={cur} many={many} onBack={() => setOpen(null)} />;
+  if (cur) return <OfferEditor o={cur} many={many} onBack={() => setOpen(null)} />;
   return (
-    <>
+    <Card title="Offer cards">
       <div className="pl-list">
         {offers.map((o) => (
           <div key={o.id} className={cx('pl-row', !o.on && 'is-rest')}>
@@ -163,6 +171,6 @@ export function OfferCards() {
       <button type="button" className="link" onClick={add}>
         New offer card
       </button>
-    </>
+    </Card>
   );
 }

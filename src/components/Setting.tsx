@@ -116,6 +116,21 @@ export function Field({ k, label, hint, children }: { k: string; label: string; 
   );
 }
 
+// one white card per kind of thing: settings, text, plans, layout
+export function Card({ title, aside, children, className }: { title?: ReactNode; aside?: ReactNode; children: ReactNode; className?: string }) {
+  return (
+    <section className={cx('card', className)}>
+      {(title || aside) && (
+        <header className="card-h">
+          {title && <h3>{title}</h3>}
+          {aside}
+        </header>
+      )}
+      {children}
+    </section>
+  );
+}
+
 // a plain field that isn't inherited (offer cards, test settings)
 export function Plain({ label, children, hint }: { label: string; children: ReactNode; hint?: ReactNode }) {
   const id = useId();

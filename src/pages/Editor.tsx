@@ -1,6 +1,6 @@
-import { useEffect, type ReactNode } from 'react';
+import { useEffect, useRef, type ReactNode } from 'react';
 import { Crumbs } from '../components/Page';
-import { Field, Mark, Methods, Text, Toggle, cx, useSetting } from '../components/Setting';
+import { Card, Field, Mark, Methods, Text, Toggle, cx, useSetting } from '../components/Setting';
 import { PlansEditor } from '../components/PlansEditor';
 import { OfferCards } from '../components/OfferCards';
 import { PreviewPanel } from '../components/PreviewPanel';
@@ -138,12 +138,7 @@ function TestRow({ scope }: { scope: InitiatorId }) {
 
 // ---------- tabs ----------
 function Group({ title, children }: { title: string; children: ReactNode }) {
-  return (
-    <>
-      <h4 className="grp">{title}</h4>
-      {children}
-    </>
-  );
+  return <Card title={title}>{children}</Card>;
 }
 
 // little pictures of the three ways the paywall can open
@@ -217,17 +212,13 @@ function PaywallTab() {
   return (
     <PlansEditor
       before={
-        <>
+        <Card title="Text">
           <Field k="paywall.title" label="Title">
             {(v, set) => <Text value={v} set={set} />}
           </Field>
           <Field k="paywall.upgradeTitle" label="Title for members">
             {(v, set) => <Text value={v} set={set} placeholder="Same as the title" />}
           </Field>
-        </>
-      }
-      after={
-        <>
           <Field k="paywall.cta" label="Button">
             {(v, set) => <Text value={v} set={set} />}
           </Field>
@@ -245,8 +236,12 @@ function PaywallTab() {
               {(v, set) => <Text value={v} set={set} />}
             </Field>
           )}
+        </Card>
+      }
+      after={
+        <Card title="Layout">
           <LayoutField />
-        </>
+        </Card>
       }
     />
   );
@@ -255,15 +250,19 @@ function PaywallTab() {
 function CheckoutTab() {
   return (
     <>
-      <Field k="checkout.methods" label="Payment methods" hint="Apple Pay shows in Safari, Google Pay in Chrome.">
-        {(v, set) => <Methods value={(v as Method[]) ?? []} set={(x) => set(x)} />}
-      </Field>
-      <Field k="checkout.express" label="Express checkout heading">
-        {(v, set) => <Text value={v} set={set} />}
-      </Field>
-      <Field k="checkout.success" label="Success message">
-        {(v, set) => <Text value={v} set={set} />}
-      </Field>
+      <Card title="Payment">
+        <Field k="checkout.methods" label="Payment methods" hint="Apple Pay shows in Safari, Google Pay in Chrome.">
+          {(v, set) => <Methods value={(v as Method[]) ?? []} set={(x) => set(x)} />}
+        </Field>
+      </Card>
+      <Card title="Text">
+        <Field k="checkout.express" label="Express checkout heading">
+          {(v, set) => <Text value={v} set={set} />}
+        </Field>
+        <Field k="checkout.success" label="Success message">
+          {(v, set) => <Text value={v} set={set} />}
+        </Field>
+      </Card>
     </>
   );
 }
@@ -274,7 +273,7 @@ function UpgradeTab() {
       <p className="tokens">
         <code>{'{discount}'}</code> <code>{'{plan}'}</code> <code>{'{currentPlan}'}</code> fill in for each person.
       </p>
-      <Group title="Offer after someone subscribes">
+      <Group title="Text after someone subscribes">
         <Field k="upgrade.offerHeading" label="Heading">
           {(v, set) => <Text value={v} set={set} />}
         </Field>
@@ -285,7 +284,7 @@ function UpgradeTab() {
           {(v, set) => <Text value={v} set={set} />}
         </Field>
       </Group>
-      <Group title="Members upgrading">
+      <Group title="Text for members upgrading">
         <Field k="upgrade.cta" label="Button">
           {(v, set) => <Text value={v} set={set} />}
         </Field>
@@ -326,11 +325,20 @@ export function Editor() {
   const changed = changedKeys(d, scope, v);
   const tabs = panelsFor(scope);
 
-  // clicking through the preview moves the panel to the matching tab
+  // clicking through the preview moves the panel to the matching tab.
+  // Switching between New subscriber and Member keeps the tab you're on: the preview
+  // jumps to that tab's screen when the viewer has one (members skip checkout).
+  const lastViewer = useRef(viewer);
   useEffect(() => {
+    if (lastViewer.current !== viewer) {
+      lastViewer.current = viewer;
+      const i = steps.indexOf(stepForPanel(panel, scope, viewer));
+      if (i >= 0 && i !== pv.step) setPv({ step: i });
+      return;
+    }
     const p = panelForStep(stepName, panel);
     if (p && p !== panel && tabs.includes(p)) setPanel(p);
-  }, [stepName]); // eslint-disable-line react-hooks/exhaustive-deps
+  }, [stepName, viewer]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const openTab = (p: Panel) => {
     setPanel(p);
@@ -361,8 +369,12 @@ export function Editor() {
         </div>
 
         <aside className={cx('panel', v && 'in-variant')}>
-          {scope !== 'profile' && <Rollout />}
-          {isInit && <TestRow scope={scope as InitiatorId} />}
+          {scope !== 'profile' && (
+            <Card title="Settings" className="is-settings">
+              <Rollout />
+              {isInit && <TestRow scope={scope as InitiatorId} />}
+            </Card>
+          )}
           {v && (
             <p className="vnote">
               Editing <b>{vName}</b>. Only the people in it see these changes.

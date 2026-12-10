@@ -373,9 +373,39 @@ code {
   height: calc(100vh - 256px);
   min-height: 460px;
 }
+/* the panel is a stack of white cards on the page grey: settings, then the tabs, then text, plans, layout */
 .panel {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+.card {
+  display: flex;
+  flex-direction: column;
+  gap: 20px;
+  padding: 18px 24px 24px;
   border-radius: 14px;
   background: #fff;
+}
+.card-h {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  min-height: 24px;
+  margin-bottom: -4px;
+}
+.card-h h3 {
+  font-size: 16px;
+  line-height: 24px;
+  font-weight: 700;
+  color: var(--ink);
+}
+.card .top {
+  padding: 0;
+}
+.card .top + .top {
+  padding-top: 16px;
 }
 .top {
   display: flex;
@@ -433,7 +463,7 @@ code {
   background: var(--vc);
 }
 .vnote {
-  margin: 4px 16px 0;
+  margin: 0;
   padding: 10px 12px;
   border-radius: 10px;
   background: var(--var-tint);
@@ -441,51 +471,52 @@ code {
   line-height: 20px;
   color: #4d2f8f;
 }
+/* the parts of the flow, as one pill on the grey between the settings and the content */
 .tabs {
   display: flex;
   gap: 2px;
-  margin-top: 4px;
-  padding: 12px 16px 4px;
-  box-shadow: inset 0 1px 0 var(--hair);
-}
-.vnote + .tabs {
-  box-shadow: none;
+  margin-top: 8px;
+  padding: 4px;
+  border-radius: 12px;
+  background: rgba(0, 0, 0, 0.06);
 }
 .tabs button {
+  flex: 1;
   display: inline-flex;
   align-items: center;
+  justify-content: center;
   gap: 6px;
-  height: 34px;
+  height: 36px;
   padding: 0 12px;
-  border-radius: 8px;
+  border-radius: 9px;
   font-size: 14px;
   font-weight: 600;
-  color: var(--soft);
+  color: var(--muted);
 }
 .tabs button:hover {
   color: var(--ink);
 }
 .tabs button.is-on {
-  background: var(--fill);
+  background: #fff;
   color: var(--ink);
+  box-shadow: 0 1px 2px rgba(0, 0, 0, 0.1);
 }
 .panel-body {
   display: flex;
   flex-direction: column;
-  gap: 20px;
-  padding: 16px 24px 24px;
+  gap: 12px;
 }
 .panel-foot {
   position: sticky;
-  bottom: 0;
+  bottom: 12px;
   z-index: 2;
-  border-radius: 0 0 14px 14px;
+  border-radius: 14px;
   background: #fff;
   display: flex;
   align-items: center;
   justify-content: space-between;
   padding: 14px 24px;
-  box-shadow: inset 0 1px 0 var(--hair);
+  box-shadow: 0 2px 12px rgba(0, 0, 0, 0.08);
   font-size: 13px;
   color: var(--soft);
 }
@@ -1030,7 +1061,16 @@ code {
 .pd {
   display: flex;
   flex-direction: column;
-  gap: 20px;
+  gap: 12px;
+}
+.pd-top {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  padding: 6px 4px 4px;
+}
+.pd-top .pd-head {
+  margin-top: 0;
 }
 .back {
   align-self: flex-start;
@@ -1073,6 +1113,7 @@ code {
 .pd-foot {
   display: flex;
   gap: 18px;
+  padding: 6px 4px;
 }
 .img {
   display: flex;
@@ -1114,12 +1155,13 @@ code {
 }
 .pv-bar {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
   gap: 8px;
   padding: 10px 10px 10px 14px;
 }
 .pv-who {
-  flex: 1;
+  flex: 1 0 auto;
   display: flex;
   align-items: center;
   gap: 8px;
@@ -1772,4 +1814,29 @@ dialog.md:focus,
 dialog.dr:focus,
 dialog.fs:focus {
   outline: none;
+}
+
+/* take one plan off the paywall, right from the list */
+.pl-x {
+  flex-shrink: 0;
+  width: 28px;
+  height: 28px;
+  display: grid;
+  place-items: center;
+  margin-left: 2px;
+  border-radius: 50%;
+  color: var(--soft);
+}
+.pl-x:hover {
+  background: rgba(0, 0, 0, 0.07);
+  color: var(--ink);
+}
+.seg button {
+  white-space: nowrap;
+}
+.panel-body > .tokens {
+  padding: 4px 4px 0;
+}
+.panel-body > .tokens code {
+  background: #fff;
 }

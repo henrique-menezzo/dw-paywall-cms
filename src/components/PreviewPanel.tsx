@@ -102,9 +102,10 @@ export function Steps() {
   );
 }
 
-function caption(d: Draft, scope: Scope, v: string | null, viewer: 'new' | 'member', cur: PlanId): string {
+function caption(d: Draft, scope: Scope, v: string | null, viewer: 'new' | 'member', cur: PlanId, panel: Panel): string {
   const cfg = resolveCfg(d, scope, v);
   if (scope === 'profile') return '';
+  if (viewer === 'member' && panel === 'checkout' && cfg.native) return 'Members upgrade in one step and never see checkout. Pick New subscriber to see it.';
   if (!cfg.native) return scope === 'article' ? 'Paying on the page is off here, so the button opens the subscribe page.' : 'Paying on the page is off here, so people go to the subscribe page.';
   if (viewer === 'member') {
     const vis = visiblePlans(cfg, 'member', cur);
@@ -185,7 +186,8 @@ export function PreviewPanel() {
   const offers = useStore((s) => s.offers);
   const panels = panelsFor(scope);
   const cfg = resolveCfg(d, scope, v);
-  const cap = caption(d, scope, v, viewer, pv.cur);
+  const panel = useStore((s) => s.panel);
+  const cap = caption(d, scope, v, viewer, pv.cur, panel);
   const area = useRef<HTMLDivElement>(null);
   const spots = useRef<Spot[]>([]);
   spots.current = spotsFor(d, scope, v, viewer);

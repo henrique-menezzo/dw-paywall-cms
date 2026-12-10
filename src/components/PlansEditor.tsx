@@ -1,11 +1,11 @@
 import { useState, type DragEvent, type ReactNode } from 'react';
-import { faArrowLeft, faChevronDown, faChevronRight, faGripVertical, faLock } from '@fortawesome/free-solid-svg-icons';
+import { faArrowLeft, faChevronDown, faChevronRight, faGripVertical, faLock, faXmark } from '@fortawesome/free-solid-svg-icons';
 import { Fa } from './Icon';
 import { PLANS, plan, type Badge, type Discount, type Display, type PlanId } from '../data';
 import { changedKeys, testFor, useDraft, useStore } from '../store';
 import { planView } from '../preview/resolve';
 import { money } from '../price';
-import { ActualCtl, BadgeCtl, DiscountCtl, DisplayCtl, Field, Mark, Text, Toggle, cx, useSetting } from './Setting';
+import { ActualCtl, BadgeCtl, Card, DiscountCtl, DisplayCtl, Field, Mark, Text, Toggle, cx, useSetting } from './Setting';
 
 function useV() {
   const d = useDraft();
@@ -15,7 +15,7 @@ function useV() {
   return { d, scope, v: t && variant && variant !== 'a' ? variant : null };
 }
 
-function PlanRow({ id, i, drag, onOpen, rest }: { id: PlanId; i?: number; drag?: Record<string, unknown>; onOpen: () => void; rest?: () => void }) {
+function PlanRow({ id, i, drag, onOpen, rest, onRemove }: { id: PlanId; i?: number; drag?: Record<string, unknown>; onOpen: () => void; rest?: () => void; onRemove?: () => void }) {
   const { d, scope, v } = useV();
   const pv = planView(d, scope, id, v);
   const n = changedKeys(d, scope, v).filter((k) => k.startsWith(`plan.${id}.`)).length;
@@ -44,6 +44,11 @@ function PlanRow({ id, i, drag, onOpen, rest }: { id: PlanId; i?: number; drag?:
           Add
         </button>
       )}
+      {onRemove && (
+        <button type="button" className="pl-x" title="Remove from this paywall" aria-label={`Remove ${pv.title}`} onClick={onRemove}>
+          <Fa icon={faXmark} size={12} />
+        </button>
+      )}
     </div>
   );
 }
@@ -62,12 +67,8 @@ function PlanList({ onOpen }: { onOpen: (id: PlanId) => void }) {
   };
   const profile = scope === 'profile';
   return (
-    <>
+    <Card title="Plans" aside={<Mark k="plans.list" label="Plans" />}>
       <div className={cx('f', s.mine && 'is-changed', s.variant && 'in-variant')} data-key="plans.list">
-        <div className="f-head">
-          <span className="f-label">Plans</span>
-          <Mark k="plans.list" label="Plans" />
-        </div>
         <div className="pl-list">
           {list.map((id, i) => (
             <PlanRow
@@ -75,6 +76,7 @@ function PlanList({ onOpen }: { onOpen: (id: PlanId) => void }) {
               id={id}
               i={i}
               onOpen={() => onOpen(id)}
+              onRemove={() => s.set(list.filter((x) => x !== id))}
               drag={{
                 draggable: true,
                 className: cx('pl-row', drag === i && 'is-drag'),
@@ -102,7 +104,7 @@ function PlanList({ onOpen }: { onOpen: (id: PlanId) => void }) {
             ))}
           </p>
         )}
-        <p className="f-hint">{profile ? 'Drag to change the order.' : 'Drag to change the order. Members only see the plans above the one they have.'}</p>
+        <p className="f-hint">{profile ? 'Drag to change the order. × takes a plan off.' : 'Drag to change the order. × takes a plan off. Members only see the plans above the one they have.'}</p>
       </div>
       {!profile && (
         <Field k="plans.preselect" label="Selected when it opens">
@@ -121,7 +123,7 @@ function PlanList({ onOpen }: { onOpen: (id: PlanId) => void }) {
           )}
         </Field>
       )}
-    </>
+    </Card>
   );
 }
 
@@ -142,18 +144,20 @@ function PlanDetail({ id, onBack }: { id: PlanId; onBack: () => void }) {
   };
   return (
     <div className="pd" id={`plan-${id}`}>
-      <button type="button" className="back" onClick={onBack}>
-        <Fa icon={faArrowLeft} size={12} /> {profile ? 'All plans' : 'Paywall'}
-      </button>
-      <div className="pd-head">
-        <h3>{pv.title}</h3>
-        <span className="lock" title="Links the plan to checkout and Recurly. It can’t change.">
-          <Fa icon={faLock} size={9} /> {id}
-        </span>
-        {!shown && <span className="pd-off">Not shown here</span>}
+      <div className="pd-top">
+        <button type="button" className="back" onClick={onBack}>
+          <Fa icon={faArrowLeft} size={12} /> {profile ? 'All plans' : 'Paywall'}
+        </button>
+        <div className="pd-head">
+          <h3>{pv.title}</h3>
+          <span className="lock" title="Links the plan to checkout and Recurly. It can’t change.">
+            <Fa icon={faLock} size={9} /> {id}
+          </span>
+          {!shown && <span className="pd-off">Not shown here</span>}
+        </div>
       </div>
       {!profile && (
-        <>
+        <Card title="Text">
           <Field k={k('title')} label="Title">
             {(val, set) => <Text value={val} set={set} placeholder={p.name} />}
           </Field>
@@ -166,8 +170,9 @@ function PlanDetail({ id, onBack }: { id: PlanId; onBack: () => void }) {
           <Field k={k('badge')} label="Badge">
             {(val, set) => <BadgeCtl value={val as Badge} set={set} />}
           </Field>
-        </>
+        </Card>
       )}
+      <Card title="Price">
       <Field k={k('discount')} label="Discount">
         {(val, set) => <DiscountCtl value={val as Discount} set={set} id={id} actual={pv.actual} display={pv.display} />}
       </Field>
@@ -186,6 +191,7 @@ function PlanDetail({ id, onBack }: { id: PlanId; onBack: () => void }) {
           </Field>
         </>
       )}
+      </Card>
       <div className="pd-foot">
         {shown && list.length > 1 && (
           <span className="pd-move">
