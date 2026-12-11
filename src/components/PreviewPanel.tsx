@@ -2,8 +2,8 @@ import { useEffect, useRef, type MouseEvent } from 'react';
 import { faArrowLeft, faDesktop, faExpand, faMobileScreen, faMoon, faSun } from '@fortawesome/free-solid-svg-icons';
 import { Fa } from './Icon';
 import { cx, Seg, useModal } from './Setting';
-import { MEMBER_PLANS, PLANS, fieldLabel, plan, scopeName, type PlanId, type Scope } from '../data';
-import { changedKeys, get, panelOf, panelsFor, show, testFor, useDraft, useStore, type Draft, type Panel } from '../store';
+import { MEMBER_PLANS, PARTS, PLANS, fieldLabel, plan, scopeName, type PlanId, type Scope } from '../data';
+import { changedKeys, get, panelOf, panelsFor, show, stepForPanel, testFor, useDraft, useStore, type Draft, type Panel } from '../store';
 import { Flow, Stage } from '../preview/Flow';
 import { planView, resolveCfg, stepsFor, visiblePlans } from '../preview/resolve';
 
@@ -285,43 +285,65 @@ export function Compare() {
   const offers = useStore((s) => s.offers);
   const close = () => setPv({ compare: false });
   const modal = useModal(close);
+  // open on the screen the test changes
+  useEffect(() => {
+    if (!t) return;
+    const steps = stepsFor(scope, resolveCfg(d, scope, null), viewer) as string[];
+    const i = steps.indexOf(stepForPanel(t.part, viewer));
+    // the editor behind follows, so closing lands on the tab being tested
+    useStore.getState().setPanel(t.part);
+    if (i >= 0) setPv({ step: i });
+  }, [viewer]); // eslint-disable-line react-hooks/exhaustive-deps
   if (!t) return null;
-  const diffs = t.variants
-    .filter((x) => x.id !== 'a')
-    .flatMap((x) => changedKeys(d, scope, x.id).map((k) => ({ who: x.name, label: fieldLabel(k), a: show(get(d, scope, k, null)), b: show(get(d, scope, k, x.id)) })));
+  const edit = (id: string) => {
+    const st = useStore.getState();
+    st.setPv({ compare: false });
+    st.setVariant(id === 'a' ? null : id);
+    st.setPanel(t.part);
+  };
   return (
     <dialog className="fs" {...modal} aria-label="Compare versions">
-      <Bar title={t.name} onClose={close} />
+      <Bar title={`${t.name} · ${PARTS[t.part].name}`} onClose={close} />
       <div className="fs-cols" style={{ gridTemplateColumns: `repeat(${t.variants.length}, minmax(0, 1fr))` }}>
         {t.variants.map((x, i) => {
           const cfg = resolveCfg(d, scope, x.id === 'a' ? null : x.id);
+          const keys = x.id === 'a' ? [] : changedKeys(d, scope, x.id);
           return (
             <div key={x.id} className="fs-col">
-              <p className={cx('fs-name', `is-v${i}`)}>
-                <i />
-                {x.name} <span>{x.split}%</span>
-              </p>
+              <div className="fs-head">
+                <p className={cx('fs-name', `is-v${i}`)}>
+                  <i />
+                  {x.name} <span>{x.split}%</span>
+                </p>
+                <button type="button" className="link" onClick={() => edit(x.id)}>
+                  Edit
+                </button>
+              </div>
               <div className="fs-col-stage">
                 <Stage device={pv.device} theme={pv.theme} fit="contain" max={1}>
                   <Flow cfg={cfg} scope={scope} viewer={viewer} cur={pv.cur} device={pv.device} step={pv.step} onStep={(step) => setPv({ step })} offers={offers} />
                 </Stage>
               </div>
+              {/* what this version changes, right under it */}
+              <ul className="fs-what">
+                {x.id === 'a' ? (
+                  <li className="is-quiet">As it is now</li>
+                ) : keys.length ? (
+                  keys.map((k) => (
+                    <li key={k}>
+                      <b>{fieldLabel(k)}</b> {show(get(d, scope, k, x.id))}
+                    </li>
+                  ))
+                ) : (
+                  <li className="is-quiet">No changes yet</li>
+                )}
+              </ul>
             </div>
           );
         })}
       </div>
       <div className="fs-foot">
         <Steps />
-        {diffs.length > 0 && (
-          <p className="fs-diff">
-            {diffs.map((x, i) => (
-              <span key={i}>
-                {t.variants.length > 2 && <em>{x.who}: </em>}
-                {x.label} <s>{x.a}</s> → {x.b}
-              </span>
-            ))}
-          </p>
-        )}
       </div>
     </dialog>
   );

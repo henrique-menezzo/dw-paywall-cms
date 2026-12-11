@@ -1,7 +1,7 @@
 import { createContext, useContext, useEffect, useId, useRef, useState, type ReactNode, type SyntheticEvent } from 'react';
 import { checkCode, initiator, plan, RECURLY, type Badge, type BadgeStyle, type Discount, type Display, type Method, type PlanId, type Value } from '../data';
 import { fmt, money, price } from '../price';
-import { get, overriddenIn, parentValue, source, testFor, useDraft, useStore } from '../store';
+import { get, overriddenIn, panelOf, parentValue, source, testFor, useDraft, useStore } from '../store';
 
 export const cx = (...a: (string | false | null | undefined)[]) => a.filter(Boolean).join(' ');
 
@@ -46,7 +46,9 @@ export function useSetting(k: string) {
     variant: v,
     variantName: v ? t!.variants.find((x) => x.id === v)?.name : undefined,
     mine: scope !== 'default' && (v ? src === 'variant' : src === 'override'),
-    locked: !!v && k.startsWith('rollout.'),
+    // a version can't change who gets the test, or any part the test doesn't change
+    locked: !!v && (k.startsWith('rollout.') || panelOf(k) !== t!.part),
+    lockedByPart: !!v && !k.startsWith('rollout.') && panelOf(k) !== t!.part,
     set: (x: Value) => set(k, x),
     reset: () => reset(k),
     overrides: scope === 'default' ? overriddenIn(d, k) : [],
@@ -86,7 +88,8 @@ function ChangedOn({ ids }: { ids: string[] }) {
 export function Mark({ k, label }: { k: string; label?: string }) {
   const s = useSetting(k);
   if (s.scope === 'default') return <ChangedOn ids={s.overrides} />;
-  if (s.locked) return <span className="f-note">Same for every variant</span>;
+  if (s.lockedByPart) return null;
+  if (s.locked) return <span className="f-note">Same for every version</span>;
   if (!s.mine) return null;
   return (
     <span className={cx('f-mark', s.variant && 'is-variant')}>

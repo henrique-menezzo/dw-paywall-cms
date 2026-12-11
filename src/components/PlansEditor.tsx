@@ -68,7 +68,7 @@ function PlanList({ onOpen }: { onOpen: (id: PlanId) => void }) {
   const profile = scope === 'profile';
   return (
     <Card title="Plans" aside={<Mark k="plans.list" label="Plans" />}>
-      <div className={cx('f', s.mine && 'is-changed', s.variant && 'in-variant')} data-key="plans.list">
+      <div className={cx('f', s.mine && 'is-changed', s.variant && 'in-variant', s.locked && 'is-locked')} data-key="plans.list">
         <div className="pl-list">
           {list.map((id, i) => (
             <PlanRow

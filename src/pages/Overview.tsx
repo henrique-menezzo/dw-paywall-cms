@@ -3,7 +3,7 @@ import { Fa } from '../components/Icon';
 import { Crumbs, liveDiscounts } from '../components/Page';
 import { PublishButton } from '../components/Publish';
 import { cx } from '../components/Setting';
-import { INITIATORS, scopeName, type Scope } from '../data';
+import { INITIATORS, scopeName, type Scope, PARTS } from '../data';
 import { changedKeys, get, testFor, useDraft, useStore, type Draft } from '../store';
 
 function Discounts({ d, scope }: { d: Draft; scope: Scope }) {
@@ -47,7 +47,7 @@ function Row({ scope }: { scope: Scope }) {
       </span>
       <Discounts d={d} scope={scope} />
       <span className="ov-checkout">{profile ? '' : off ? 'Off' : traffic < 100 ? `On for ${traffic}%` : 'On'}</span>
-      <span className="ov-test">{t && <em className={cx('pill', t.status === 'live' && 'is-live')}>{t.status === 'live' ? 'Test live' : 'Test draft'}</em>}</span>
+      <span className="ov-test">{t && <em className={cx('pill', t.status === 'live' && 'is-live')}>{`${PARTS[t.part].name} test ${t.status === 'live' ? 'live' : 'draft'}`}</em>}</span>
       <Fa icon={faChevronRight} size={12} className="ov-chev" />
     </a>
   );

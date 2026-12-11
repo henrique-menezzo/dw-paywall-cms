@@ -255,12 +255,20 @@ export const SEED_OFFERS: OfferCard[] = [
 
 // ---------- A/B tests ----------
 export type Variant = { id: string; name: string; split: number; values: Values };
-export type Test = { id: string; scope: InitiatorId; name: string; status: 'draft' | 'live' | 'ended'; started?: string; variants: Variant[] };
+// a test changes one part of the flow; everything else stays the same for every version
+export type TestPart = 'paywall' | 'checkout' | 'upgrade';
+export const PARTS: Record<TestPart, { name: string; what: string }> = {
+  paywall: { name: 'Paywall', what: 'Title, plans, prices, button and layout' },
+  checkout: { name: 'Checkout', what: 'Payment methods, express checkout and the success message' },
+  upgrade: { name: 'Upgrade', what: 'The offer after someone subscribes and the upgrade for members' },
+};
+export type Test = { id: string; scope: InitiatorId; name: string; part: TestPart; status: 'draft' | 'live' | 'ended'; started?: string; variants: Variant[] };
 export const SEED_TESTS: Test[] = [
   {
     id: 't1',
     scope: 'episode',
     name: 'Charm prices',
+    part: 'paywall',
     status: 'live',
     started: 'Dec 1, 2026',
     variants: [

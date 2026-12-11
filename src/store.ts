@@ -21,6 +21,7 @@ import {
   type Scope,
   type Section,
   type Test,
+  type TestPart,
   type Value,
   type Values,
 } from './data';
@@ -46,9 +47,26 @@ const seedDraft = (): Draft => ({
   offers: clone(SEED_OFFERS),
 });
 
+// which tab a setting lives on. Close links show on the paywall, so they're edited there.
+export const panelOf = (k: string): Panel | null =>
+  k.startsWith('rollout.') ? null : k.startsWith('plan') ? 'paywall' : k.startsWith('paywall.') || k === 'checkout.dismiss' || k === 'checkout.freeMember' ? 'paywall' : k.startsWith('checkout.') ? 'checkout' : 'upgrade';
+// the screen in the preview that goes with each tab
+export const stepForPanel = (p: Panel, viewer: Viewer) =>
+  p === 'offer' ? 'Offer card' : p === 'plans' ? 'Profile' : p === 'paywall' ? 'Paywall' : p === 'checkout' ? 'Checkout' : viewer === 'new' ? 'Success' : 'Confirm';
+// the parts of the flow a test on this entry point can change
+export const partsFor = (s: Scope): TestPart[] => panelsFor(s).filter((p): p is TestPart => p === 'paywall' || p === 'checkout' || p === 'upgrade');
+
 // ---------- reading a value ----------
 export const testFor = (d: Draft, scope: Scope) => d.tests.find((t) => t.scope === scope && t.status !== 'ended');
-const variantValues = (d: Draft, scope: Scope, v: string | null) => (v ? testFor(d, scope)?.variants.find((x) => x.id === v)?.values : undefined);
+// a version only counts in the part its test changes
+const variantValues = (d: Draft, scope: Scope, v: string | null): Values | undefined => {
+  if (!v) return undefined;
+  const t = testFor(d, scope);
+  const vals = t?.variants.find((x) => x.id === v)?.values;
+  if (!t || !vals) return vals;
+  return Object.fromEntries(Object.entries(vals).filter(([k]) => panelOf(k) === t.part));
+};
+export const versionChanges = (d: Draft, scope: Scope, v: string) => Object.keys(variantValues(d, scope, v) ?? {}).length;
 
 export function get(d: Draft, scope: Scope, key: string, v: string | null = null): Value {
   const vv = variantValues(d, scope, v);
@@ -70,10 +88,6 @@ export function parentValue(d: Draft, scope: Scope, key: string, v: string | nul
 }
 export const getStr = (d: Draft, s: Scope, k: string, v: string | null = null) => (get(d, s, k, v) as string) ?? '';
 export const getPlans = (d: Draft, s: Scope, v: string | null = null) => (get(d, s, 'plans.list', v) as PlanId[]) ?? [];
-
-// which tab a setting lives on. Close links show on the paywall, so they're edited there.
-export const panelOf = (k: string): Panel | null =>
-  k.startsWith('rollout.') ? null : k.startsWith('plan') ? 'paywall' : k.startsWith('paywall.') || k === 'checkout.dismiss' || k === 'checkout.freeMember' ? 'paywall' : k.startsWith('checkout.') ? 'checkout' : 'upgrade';
 
 // keys changed at this level
 export function changedKeys(d: Draft, scope: Scope, v: string | null = null): string[] {
@@ -120,7 +134,7 @@ type State = Draft & {
   editOffer: (id: string, patch: Partial<OfferCard>) => void;
   addOffer: () => void;
   removeOffer: (id: string) => void;
-  createTest: (scope: InitiatorId) => void;
+  createTest: (scope: InitiatorId, part: TestPart) => void;
   editTest: (id: string, patch: Partial<Test>) => void;
   addVariant: () => void;
   removeVariant: (vid: string) => void;
@@ -288,11 +302,12 @@ export const useStore = create<State>((set, getS) => {
       }),
     removeOffer: (id) => set((s) => ({ undo: clone(draftOf(s)), toast: 'Card deleted.', offers: s.offers.filter((o) => o.id !== id) })),
 
-    createTest: (scope) =>
+    createTest: (scope, part) =>
       set((s) => ({
         scope,
         route: 'editor',
         variant: 'b',
+        panel: part,
         testOpen: true,
         tests: [
           ...s.tests.filter((t) => !(t.scope === scope && t.status === 'ended')),
@@ -300,10 +315,11 @@ export const useStore = create<State>((set, getS) => {
             id: 't' + Date.now().toString(36),
             scope,
             name: 'New test',
+            part,
             status: 'draft',
             variants: [
               { id: 'a', name: 'Original', split: 50, values: {} },
-              { id: 'b', name: 'Variant B', split: 50, values: {} },
+              { id: 'b', name: 'Version B', split: 50, values: {} },
             ],
           },
         ],
@@ -317,7 +333,7 @@ export const useStore = create<State>((set, getS) => {
       editCurrentTest((x) => {
         const n = x.variants.length + 1;
         const even = Math.floor(100 / n);
-        const variants = [...x.variants, { id: letter, name: `Variant ${letter.toUpperCase()}`, split: 0, values: {} }].map((v, i) => ({ ...v, split: i === 0 ? 100 - even * (n - 1) : even }));
+        const variants = [...x.variants, { id: letter, name: `Version ${letter.toUpperCase()}`, split: 0, values: {} }].map((v, i) => ({ ...v, split: i === 0 ? 100 - even * (n - 1) : even }));
         return { ...x, variants };
       });
       set({ variant: letter });
@@ -342,7 +358,7 @@ export const useStore = create<State>((set, getS) => {
         const vr = t.variants.find((v) => v.id === keep);
         if (vr) {
           set({ variant: null });
-          Object.entries(vr.values).forEach(([k, v]) => write(k, v));
+          Object.entries(variantValues(draftOf(s), s.scope, vr.id) ?? {}).forEach(([k, v]) => write(k, v));
         }
       }
       set((st) => ({ variant: null, testOpen: false, tests: st.tests.map((x) => (x.id === t.id ? { ...x, status: 'ended' } : x)) }));
@@ -505,7 +521,7 @@ export function issues(d: Draft): Issue[] {
     if (t) {
       const total = t.variants.reduce((a, v) => a + v.split, 0);
       if (total !== 100) out.push({ level: 'error', scope: sc, text: `${scopeName(sc)} test: the split adds up to ${total}%, it has to be 100%.` });
-      const empty = t.variants.filter((v) => v.id !== 'a' && Object.keys(v.values).length === 0);
+      const empty = t.variants.filter((v) => v.id !== 'a' && versionChanges(d, sc, v.id) === 0);
       if (empty.length) out.push({ level: 'warn', scope: sc, text: `${scopeName(sc)} test: ${empty.map((v) => v.name).join(', ')} is the same as the original.` });
     }
   }

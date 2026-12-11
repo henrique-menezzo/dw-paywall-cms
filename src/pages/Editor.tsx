@@ -1,12 +1,14 @@
 import { useEffect, useRef, type ReactNode } from 'react';
+import { faTableColumns } from '@fortawesome/free-solid-svg-icons';
 import { Crumbs } from '../components/Page';
+import { Fa } from '../components/Icon';
 import { Card, Field, Mark, Methods, Text, Toggle, cx, useSetting } from '../components/Setting';
 import { PlansEditor } from '../components/PlansEditor';
 import { OfferCards } from '../components/OfferCards';
 import { PreviewPanel } from '../components/PreviewPanel';
 import { PublishButton } from '../components/Publish';
-import { INITIATORS, initiator, scopeName, type InitiatorId, type Layout, type Method, type Scope } from '../data';
-import { changedKeys, panelOf, panelsFor, testFor, useDraft, useStore, type Draft, type Panel } from '../store';
+import { INITIATORS, PARTS, initiator, scopeName, type InitiatorId, type Layout, type Method, type Scope } from '../data';
+import { changedKeys, panelOf, panelsFor, stepForPanel, testFor, versionChanges, useDraft, useStore, type Draft, type Panel } from '../store';
 import { resolveCfg, stepsFor } from '../preview/resolve';
 
 const resolveSteps = (d: Draft, scope: Scope, v: string | null, viewer: 'new' | 'member') => stepsFor(scope, resolveCfg(d, scope, v), viewer) as string[];
@@ -14,9 +16,7 @@ const resolveSteps = (d: Draft, scope: Scope, v: string | null, viewer: 'new' | 
 const PANEL_NAMES: Record<Panel, string> = { offer: 'Offer card', paywall: 'Paywall', plans: 'Plans', checkout: 'Checkout', upgrade: 'Upgrade' };
 
 
-// the screen in the preview that goes with each tab, and back
-const stepForPanel = (p: Panel, scope: Scope, viewer: 'new' | 'member') =>
-  p === 'offer' ? 'Offer card' : p === 'plans' ? 'Profile' : p === 'paywall' ? 'Paywall' : p === 'checkout' ? 'Checkout' : viewer === 'new' ? 'Success' : 'Confirm';
+// the tab that goes with each screen in the preview
 const panelForStep = (step: string, cur: Panel): Panel | null =>
   step === 'Offer card' ? 'offer' : step === 'Paywall' ? 'paywall' : step === 'Profile' ? 'plans' : step === 'Checkout' ? 'checkout' : step === 'Success' ? (cur === 'upgrade' ? 'upgrade' : 'checkout') : step === 'Upgrade' || step === 'Confirm' || step === 'Done' ? 'upgrade' : null;
 
@@ -87,26 +87,27 @@ function Rollout() {
   );
 }
 
-function TestRow({ scope }: { scope: InitiatorId }) {
+// the test: what it changes, the versions as a list (it grows to four), and one button to compare them
+function TestRow({ scope, onOpenPart }: { scope: InitiatorId; onOpenPart: (p: Panel) => void }) {
   const d = useDraft();
   const t = testFor(d, scope);
   const variant = useStore((s) => s.variant);
   const setVariant = useStore((s) => s.setVariant);
   const setTestOpen = useStore((s) => s.setTestOpen);
-  const createTest = useStore((s) => s.createTest);
   const setPv = useStore((s) => s.setPv);
   if (!t)
     return (
       <div className="top">
         <div className="f is-row">
-          <span className="f-label">Test two versions</span>
-          <button type="button" className="link" onClick={() => createTest(scope)}>
+          <span className="f-label">Test other versions</span>
+          <button type="button" className="link" onClick={() => setTestOpen(true)}>
             Start a test
           </button>
         </div>
       </div>
     );
   const cur = variant ?? 'a';
+  const part = PARTS[t.part].name;
   return (
     <div className="top">
       <div className="f is-row">
@@ -114,24 +115,40 @@ function TestRow({ scope }: { scope: InitiatorId }) {
           Test
           <em className={cx('pill', t.status === 'live' && 'is-live')}>{t.status === 'live' ? (t.started ? 'Live' : 'Starts on publish') : 'Draft'}</em>
         </span>
-        <span className="row-links">
-          <button type="button" className="link" onClick={() => setPv({ compare: true })}>
-            Compare
-          </button>
-          <button type="button" className="link" onClick={() => setTestOpen(true)}>
-            Edit test
-          </button>
-        </span>
+        <button type="button" className="link" onClick={() => setTestOpen(true)}>
+          Edit test
+        </button>
       </div>
-      <div className="variants" role="group" aria-label="Version you’re editing">
-        {t.variants.map((v, i) => (
-          <button key={v.id} type="button" aria-pressed={cur === v.id} className={cx(`is-v${i}`, cur === v.id && 'is-on')} onClick={() => setVariant(v.id === 'a' ? null : v.id)}>
-            <i className="vdot" />
-            {v.name}
-            <small>{v.split}%</small>
-          </button>
-        ))}
+      <p className="t-sub">
+        “{t.name}” changes the {part.toLowerCase()}. Pick the version to edit.
+      </p>
+      <div className="versions" role="group" aria-label="Version you’re editing">
+        {t.variants.map((v, i) => {
+          const n = v.id === 'a' ? 0 : versionChanges(d, scope, v.id);
+          return (
+            <button
+              key={v.id}
+              type="button"
+              aria-pressed={cur === v.id}
+              className={cx('ver', `is-v${i}`, cur === v.id && 'is-on')}
+              title={v.name}
+              onClick={() => {
+                setVariant(v.id === 'a' ? null : v.id);
+                if (v.id !== 'a') onOpenPart(t.part);
+              }}
+            >
+              <i className="vdot" />
+              <span className="ver-name">{v.name}</span>
+              <small>{v.id === 'a' ? 'As it is now' : n ? `${n} ${n === 1 ? 'change' : 'changes'}` : 'No changes yet'}</small>
+              <span className="ver-split">{v.split}%</span>
+            </button>
+          );
+        })}
       </div>
+      <button type="button" className="cmp-btn" onClick={() => setPv({ compare: true })}>
+        <Fa icon={faTableColumns} size={13} />
+        Compare side by side
+      </button>
     </div>
   );
 }
@@ -332,7 +349,7 @@ export function Editor() {
   useEffect(() => {
     if (lastViewer.current !== viewer) {
       lastViewer.current = viewer;
-      const i = steps.indexOf(stepForPanel(panel, scope, viewer));
+      const i = steps.indexOf(stepForPanel(panel, viewer));
       if (i >= 0 && i !== pv.step) setPv({ step: i });
       return;
     }
@@ -348,7 +365,7 @@ export function Editor() {
       setPv({ viewer: 'new' });
     }
     const list = resolveSteps(d, scope, v, who);
-    const i = list.indexOf(stepForPanel(p, scope, who));
+    const i = list.indexOf(stepForPanel(p, who));
     if (i >= 0) setPv({ step: i });
   };
 
@@ -372,12 +389,12 @@ export function Editor() {
           {scope !== 'profile' && (
             <Card title="Settings" className="is-settings">
               <Rollout />
-              {isInit && <TestRow scope={scope as InitiatorId} />}
+              {isInit && <TestRow scope={scope as InitiatorId} onOpenPart={openTab} />}
             </Card>
           )}
           {v && (
             <p className="vnote">
-              Editing <b>{vName}</b>. Only the people in it see these changes.
+              Editing <b>{vName}</b>. Only the {t!.variants.find((x) => x.id === v)?.split}% who get it see these changes.
             </p>
           )}
 
@@ -396,6 +413,16 @@ export function Editor() {
           )}
 
           <div className="panel-body">
+            {v && t && panel !== t.part && (
+              <div className="lock-note">
+                <p>
+                  <b>{vName}</b> only changes the {PARTS[t.part].name.toLowerCase()}. Everything here is the same for every version.
+                </p>
+                <button type="button" className="link" onClick={() => openTab(t.part)}>
+                  Go to {PARTS[t.part].name}
+                </button>
+              </div>
+            )}
             {panel === 'offer' && <OfferCards />}
             {panel === 'paywall' && <PaywallTab />}
             {panel === 'plans' && <PlansEditor />}
