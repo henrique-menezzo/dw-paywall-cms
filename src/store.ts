@@ -39,7 +39,7 @@ export const panelsFor = (s: Scope): Panel[] => (s === 'profile' ? ['plans'] : s
 export type Viewer = 'new' | 'saved' | 'member';
 export type Device = 'mobile' | 'desktop';
 export type Theme = 'light' | 'dark';
-export type Pv = { viewer: Viewer; cur: PlanId; device: Device; theme: Theme; step: number; full: boolean; compare: boolean };
+export type Pv = { viewer: Viewer; cur: PlanId; device: Device; theme: Theme; step: number; full: boolean; compare: boolean; diff: string | null };
 
 const clone = <T,>(v: T): T => JSON.parse(JSON.stringify(v));
 export const same = (a: unknown, b: unknown) => JSON.stringify(a ?? null) === JSON.stringify(b ?? null);
@@ -391,6 +391,7 @@ export const useStore = create<State>((set, getS) => {
       step: Number(params.get('step') ?? 0),
       full: params.get('full') === '1',
       compare: params.get('compare') === '1',
+      diff: params.get('diff'),
     },
     publishOpen: params.get('publish') === '1',
     testOpen: params.get('test') === '1',
@@ -408,13 +409,13 @@ export const useStore = create<State>((set, getS) => {
       const viewer = scope === 'manageMembershipOffer' ? 'member' : s.pv.viewer === 'member' && s.scope === 'manageMembershipOffer' ? 'new' : s.pv.viewer;
       const cur = scope === 'manageMembershipOffer' && s.pv.cur === 'all_access' ? 'insider' : s.pv.cur;
       const panel = scope !== 'manageMembershipOffer' && s.route === 'editor' && panelsFor(scope).includes(s.panel) && s.panel !== 'offer' ? s.panel : defaultPanel(scope);
-      set({ route, scope, panel, variant: null, openPlan: null, testOpen: false, pv: { ...s.pv, viewer, cur, step: 0, compare: false, full: false } });
+      set({ route, scope, panel, variant: null, openPlan: null, testOpen: false, pv: { ...s.pv, viewer, cur, step: 0, compare: false, full: false, diff: null } });
       // focus follows the place you're on
       if (route === 'editor') requestAnimationFrame(() => document.getElementById('page-title')?.focus({ preventScroll: true }));
     },
     setTab: (tab) => set({ tab }),
     setPanel: (panel) => set({ panel, openPlan: null }),
-    setVariant: (variant) => set((s) => ({ variant, pv: { ...s.pv, step: s.pv.step } })),
+    setVariant: (variant) => set((s) => ({ variant, pv: { ...s.pv, diff: null } })),
     setOpenPlan: (openPlan) => set({ openPlan }),
     focusPlan: (openPlan) => {
       set((s) => ({ openPlan, panel: s.scope === 'profile' ? 'plans' : 'paywall' }));
@@ -667,6 +668,7 @@ useStore.subscribe((s) => {
     if (s.pv.step) q.set('step', String(s.pv.step));
     if (s.pv.full) q.set('full', '1');
     if (s.pv.compare) q.set('compare', '1');
+    if (s.pv.diff) q.set('diff', s.pv.diff);
     if (s.testOpen) q.set('test', '1');
   }
   if (s.route === 'editor' || s.historyOpen) {

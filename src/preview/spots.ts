@@ -1,7 +1,7 @@
 import { useEffect, type RefObject } from 'react';
 import { PLANS, type PlanId, type Scope } from '../data';
 import { get, same, type Draft, type Viewer } from '../store';
-import { planView } from './resolve';
+import { opensOn, planView, visiblePlans, type Cfg } from './resolve';
 
 // Which setting each line of text in the preview comes from. The editor uses it to open a field on click,
 // and the history uses it to tint what changed.
@@ -9,7 +9,7 @@ const norm = (t: string) => t.replace(/\s+/g, ' ').trim();
 const esc = (t: string) => t.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
 export type Spot = { key: string; re: RegExp; plan?: PlanId };
 
-// every piece of copy that can show in the preview, as a pattern ({discount} and friends match anything)
+// every piece of copy that can show in the preview, as a pattern ({discount} and friends match any short text, never the whole box around it)
 export function spotsFor(d: Draft, scope: Scope, v: string | null, viewer: Viewer): Spot[] {
   const out: Spot[] = [];
   const add = (key: string, text: string, planId?: PlanId) => {
@@ -18,7 +18,7 @@ export function spotsFor(d: Draft, scope: Scope, v: string | null, viewer: Viewe
     const body = t
       .split(/\{\w+\}/)
       .map(esc)
-      .join('.+?');
+      .join('.{1,40}?');
     out.push({ key, re: new RegExp(`^${body}$`, 'i'), plan: planId });
   };
   const keys = new Set([...Object.keys(d.defaults), ...Object.keys(d.overrides[scope] ?? {})]);
@@ -63,6 +63,12 @@ export function editableText(stage: HTMLElement, spots: Spot[]) {
 export function diffKeys(a: Draft, b: Draft, scope: Scope, va: string | null, vb: string | null): Set<string> {
   const keys = new Set([...Object.keys(a.defaults), ...Object.keys(b.defaults), ...Object.keys(a.overrides[scope] ?? {}), ...Object.keys(b.overrides[scope] ?? {})]);
   return new Set([...keys].filter((k) => !same(get(a, scope, k, va), get(b, scope, k, vb))));
+}
+
+// when what changed is the plan that's picked first, that plan is what to look at
+export function pickedFirst(keys: Set<string>, cfg: Cfg, viewer: Viewer, cur: PlanId): PlanId[] {
+  const id = keys.has('plans.preselect') && opensOn(cfg, visiblePlans(cfg, viewer, cur));
+  return id ? [id] : [];
 }
 
 // a soft tint behind what changed: the text itself, or the whole plan when it's the price, the badge or the discount

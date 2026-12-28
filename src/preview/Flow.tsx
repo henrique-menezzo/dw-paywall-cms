@@ -2,7 +2,7 @@ import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { plan, type OfferCard, type PlanId, type Scope } from '../data';
 import { credit, money, money2 } from '../price';
 import type { Device, Theme, Viewer } from '../store';
-import { behindFor, fill, stepsFor, visiblePlans, type Cfg, type PlanView } from './resolve';
+import { behindFor, fill, opensOn, stepsFor, visiblePlans, type Cfg, type PlanView } from './resolve';
 import { B, I, Logo, ThemeCtx, cx } from './bits';
 import { DoneStep, ExpressStep, PayStep, PlanStep } from './Checkout';
 
@@ -230,9 +230,11 @@ export type FlowProps = {
   step: number;
   onStep: (n: number) => void;
   offers: OfferCard[];
+  // looking at the text of the offer after checkout: whoever buys the top plan never gets one
+  offerText?: boolean;
 };
 
-export function Flow({ cfg, scope, viewer, cur, device, step, onStep, offers }: FlowProps) {
+export function Flow({ cfg, scope, viewer, cur, device, step, onStep, offers, offerText }: FlowProps) {
   const m = device === 'mobile';
   const member = viewer === 'member';
   const saved = viewer === 'saved';
@@ -242,14 +244,16 @@ export function Flow({ cfg, scope, viewer, cur, device, step, onStep, offers }: 
   const curView = cfg.plans.find((p) => p.id === cur);
   const curTitle = curView?.title ?? plan(cur).name;
 
-  const first = (cfg.preselect && shown.find((p) => p.id === cfg.preselect)?.id) || shown[0]?.id;
+  const first = opensOn(cfg, shown);
   const [pick, setPick] = useState<PlanId | undefined>(first);
   const key = shown.map((p) => p.id).join() + cfg.preselect;
   useEffect(() => setPick(first), [key]); // eslint-disable-line react-hooks/exhaustive-deps
-  const chosen = shown.find((p) => p.id === pick) ?? shown[0];
+  const above = (x?: PlanView) => (x ? cfg.plans.filter((p) => plan(p.id).rank > plan(x.id).rank) : []);
+  const picked = shown.find((p) => p.id === pick) ?? shown[0];
+  const chosen = offerText && name === 'Success' && !above(picked).length ? (shown.find((p) => above(p).length) ?? picked) : picked;
 
   // after checkout: the plans above the one just bought
-  const higher = chosen ? cfg.plans.filter((p) => plan(p.id).rank > plan(chosen.id).rank) : [];
+  const higher = above(chosen);
   const [target, setTarget] = useState<PlanId | undefined>(higher[0]?.id);
   useEffect(() => setTarget(higher[0]?.id), [chosen?.id, key]); // eslint-disable-line react-hooks/exhaustive-deps
   const tgt = higher.find((p) => p.id === target) ?? higher[0];

@@ -1,5 +1,5 @@
-import type { PlanId, Scope } from './data';
-import { currentDraft, panelFor, panelsFor, skipOnPaywall, stepForPanel, useStore, type Draft, type Panel, type Viewer } from './store';
+import { MEMBER_PLANS, type PlanId, type Scope } from './data';
+import { changedKeys, currentDraft, panelFor, panelsFor, skipOnPaywall, stepForPanel, useStore, type Draft, type Panel, type Viewer } from './store';
 import { resolveCfg, stepAt, stepsFor, visiblePlans, type Cfg } from './preview/resolve';
 
 // who sees this setting, and on which screen. Empty = whatever is on already works
@@ -41,7 +41,56 @@ export function showField(k: string) {
   let step = want.step ? stepAt(steps, want.step) : pv.step;
   if (step < 0) step = Math.max(0, stepAt(steps, stepForPanel(st.panel, viewer)));
   const cur = viewer === 'member' ? memberOn(cfg, pv.cur) : pv.cur;
-  if (viewer !== pv.viewer || step !== pv.step || cur !== pv.cur) st.setPv({ viewer, step, cur });
+  // with the before and after open, it follows you to another override and closes on anything else
+  const diff = pv.diff && pv.diff !== ALL && pv.diff !== k ? (changedKeys(d, scope, variant).includes(k) ? k : null) : pv.diff;
+  if (viewer !== pv.viewer || step !== pv.step || cur !== pv.cur || diff !== pv.diff) st.setPv({ viewer, step, cur, diff });
+}
+
+export const ALL = 'all';
+
+// the screens where these settings show, for this viewer
+export function screensOf(keys: Iterable<string>, viewer: Viewer, d: Draft, scope: Scope, v: string | null, steps: string[]): Set<string> {
+  const out = new Set<string>();
+  for (const k of keys) {
+    // how many people get it changes nothing on the screen itself
+    if (k.startsWith('rollout.')) continue;
+    const w = whereItShows(k, viewer, d, scope, v);
+    const i = w.step && (!w.viewer || w.viewer === viewer) ? stepAt(steps, w.step) : -1;
+    if (i >= 0) out.add(steps[i]);
+  }
+  return out;
+}
+
+// click an override: the preview splits in two, Default next to this place, on the screen where it shows.
+// Click it again to go back to one preview
+export function seeChange(k: string) {
+  const st = useStore.getState();
+  const { scope, variant, pv } = st;
+  if (pv.diff === k) return st.setPv({ diff: null });
+  st.setPv({ diff: k });
+  const d = currentDraft();
+  const cfg = resolveCfg(d, scope, variant);
+  const fixed = scope === 'manageMembershipOffer' || scope === 'profile';
+  if (k === ALL) {
+    const viewer = fixed ? 'member' : pv.viewer;
+    const steps = stepsFor(scope, cfg, viewer) as string[];
+    const on = screensOf(changedKeys(d, scope, variant), viewer, d, scope, variant, steps);
+    if (on.size && !on.has(steps[pv.step])) st.setPv({ step: steps.findIndex((s) => on.has(s)) });
+    return;
+  }
+  // the tab of that setting comes along, so its field is right below
+  const p = panelFor(d, scope, k, variant);
+  if (p && panelsFor(scope).includes(p as Panel) && st.panel !== p) st.setPanel(p);
+  showField(k);
+  // members only see the plans above theirs
+  const id = k.match(/^plan\.(\w+)/)?.[1];
+  const now = useStore.getState().pv;
+  if (!id || (!fixed && now.viewer !== 'member')) return;
+  const sees = (p: PlanId) => visiblePlans(cfg, 'member', p).some((x) => x.id === id);
+  if (sees(now.cur)) return;
+  const other = MEMBER_PLANS.find(sees);
+  if (other) st.setPv({ cur: other });
+  else if (!fixed) st.setPv({ viewer: 'new', step: 0 });
 }
 
 // go to a setting: its tab, its plan, then the field itself

@@ -3,11 +3,12 @@ import { faArrowLeft, faDesktop, faExpand, faMobileScreen, faMoon, faSun } from 
 import { Fa } from './Icon';
 import { cx, Seg, useCanEdit, useModal } from './Setting';
 import { MEMBER_PLANS, fieldLabel, plan, scopeName, type PlanId, type Scope } from '../data';
-import { changedKeys, get, ofEveryone, panelFor, show, stepForPanel, testFor, testReach, useDraft, useStore, type Draft, type Panel, type Viewer } from '../store';
-import { openField } from '../focus';
+import { changedKeys, get, getPlans, ofEveryone, panelFor, parentValue, show, stepForPanel, testFor, testReach, useDraft, useStore, type Draft, type Panel, type Viewer } from '../store';
+import { ALL, openField, screensOf } from '../focus';
 import { Flow, Stage } from '../preview/Flow';
 import { resolveCfg, stepAt, stepsFor, visiblePlans } from '../preview/resolve';
-import { editableText, spotsFor, useRetag } from '../preview/spots';
+import { diffKeys, editableText, pickedFirst, spotsFor, useRetag } from '../preview/spots';
+import { Pane, type Side } from './Pane';
 
 function useView() {
   const d = useDraft();
@@ -17,7 +18,10 @@ function useView() {
   const t = scope !== 'default' && scope !== 'profile' ? testFor(d, scope) : undefined;
   const v = t && variant && variant !== 'a' ? variant : null;
   const viewer: Viewer = onlyMembers(scope) ? 'member' : pv.viewer;
-  return { d, scope, v, t, pv, viewer };
+  const keys = scope === 'default' ? [] : changedKeys(d, scope, v);
+  // the override shown next to Default. A reset one has nothing left to show
+  const diff = pv.diff && (pv.diff === ALL ? keys.length > 0 : keys.includes(pv.diff)) ? pv.diff : null;
+  return { d, scope, v, t, pv, viewer, keys, diff };
 }
 
 export const onlyMembers = (scope: Scope) => scope === 'manageMembershipOffer' || scope === 'profile';
@@ -55,9 +59,12 @@ export function Who({ scope, viewer, cur, set }: { scope: Scope; viewer: Viewer;
 
 // the one for the page you're editing
 function WhoHere() {
-  const { scope, pv, viewer } = useView();
+  const { d, scope, v, pv, viewer } = useView();
   const setPv = useStore((s) => s.setPv);
-  return <Who scope={scope} viewer={viewer} cur={pv.cur} set={(x) => setPv(x.viewer ? { ...x, step: 0 } : x)} />;
+  const panel = useStore((s) => s.panel);
+  // switching keeps the tab you're on, and shows its screen when this person has one (members skip checkout)
+  const step = (who: Viewer) => Math.max(0, stepAt(stepsFor(scope, resolveCfg(d, scope, v), who) as string[], stepForPanel(panel, who)));
+  return <Who scope={scope} viewer={viewer} cur={pv.cur} set={(x) => setPv(x.viewer ? { ...x, step: step(x.viewer) } : x)} />;
 }
 
 export function Device() {
@@ -95,7 +102,7 @@ export function ThemeSwitch() {
 // with a card on file, plans and payment are one screen
 export const stepLabel = (s: string, viewer: Viewer) => ((viewer === 'saved' && s === 'Checkout') || (viewer === 'member' && s === 'Confirm') ? 'Plans and payment' : s);
 
-export function Steps({ steps, on, viewer, set, marks }: { steps: string[]; on: number; viewer: Viewer; set: (i: number) => void; marks?: Set<string> }) {
+export function Steps({ steps, on, viewer, set, marks, variant }: { steps: string[]; on: number; viewer: Viewer; set: (i: number) => void; marks?: Set<string>; variant?: boolean }) {
   if (steps.length < 2) return null;
   return (
     <ol className="pv-steps">
@@ -103,7 +110,7 @@ export function Steps({ steps, on, viewer, set, marks }: { steps: string[]; on: 
         <li key={s}>
           <button type="button" className={cx(i === on && 'is-on')} aria-current={i === on ? 'step' : undefined} onClick={() => set(i)}>
             {stepLabel(s, viewer)}
-            {marks?.has(s) && <i className="dot is-variant" />}
+            {marks?.has(s) && <i className={cx('dot', variant && 'is-variant')} />}
           </button>
         </li>
       ))}
@@ -111,10 +118,49 @@ export function Steps({ steps, on, viewer, set, marks }: { steps: string[]; on: 
   );
 }
 function StepsHere({ marks }: { marks?: Set<string> }) {
-  const { d, scope, v, pv, viewer } = useView();
+  const { d, scope, v, pv, viewer, keys, diff } = useView();
   const setPv = useStore((s) => s.setPv);
-  const steps = stepsFor(scope, resolveCfg(d, scope, v), viewer);
-  return <Steps steps={steps} on={Math.min(pv.step, steps.length - 1)} viewer={viewer} set={(step) => setPv({ step })} marks={marks} />;
+  const steps = stepsFor(scope, resolveCfg(d, scope, v), viewer) as string[];
+  const dots = marks ?? (diff ? screensOf(keys, viewer, d, scope, v, steps) : undefined);
+  return <Steps steps={steps} on={Math.min(pv.step, steps.length - 1)} viewer={viewer} set={(step) => setPv({ step })} marks={dots} variant={!!marks || !!v} />;
+}
+
+// an override next to what Default says, with only that one tinted
+function Split({ onEdit }: { onEdit?: (k: string) => void }) {
+  const { d, scope, v, t, pv, viewer, diff } = useView();
+  const setPv = useStore((s) => s.setPv);
+  const one = diff && diff !== ALL ? diff : undefined;
+  // a version is compared with the original, a place with Default
+  const before: Side = { name: v ? (t?.variants[0].name ?? 'Original') : 'Default', d: v ? d : { ...d, overrides: { ...d.overrides, [scope]: {} } }, v: null };
+  const after: Side = { name: v ? (t?.variants.find((x) => x.id === v)?.name ?? '') : scopeName(scope), d, v };
+  const sides = [before, after].map((s) => ({ ...s, cfg: resolveCfg(s.d, scope, s.v) }));
+  const keys = one ? new Set([one]) : diffKeys(before.d, d, scope, null, v);
+  const lists = sides.map((s) => getPlans(s.d, scope, s.v));
+  // screens are matched by name: a pop-up and a drawer don't have the same ones
+  const steps = sides.map((s) => stepsFor(scope, s.cfg, viewer) as string[]);
+  const now = steps[1][Math.min(pv.step, steps[1].length - 1)];
+  return (
+    <div className={cx('hs-cols', `is-${pv.device}`, v && 'is-variant')}>
+      {sides.map((s, i) => (
+        <Pane
+          key={i}
+          side={s}
+          value={one && show(i ? get(d, scope, one, v) : parentValue(d, scope, one, v), one)}
+          scope={scope}
+          viewer={viewer}
+          cur={pv.cur}
+          step={Math.max(0, stepAt(steps[i], now))}
+          onStep={(n) => setPv({ step: Math.max(0, stepAt(steps[1], steps[i][n])) })}
+          keys={keys}
+          plans={[...(keys.has('plans.list') ? lists[i].filter((p) => !lists[1 - i].includes(p)) : []), ...pickedFirst(keys, s.cfg, viewer, pv.cur)]}
+          offers={[]}
+          focus={one}
+          at={`${diff}`}
+          onEdit={i ? onEdit : undefined}
+        />
+      ))}
+    </div>
+  );
 }
 
 function caption(d: Draft, scope: Scope, v: string | null, viewer: Viewer, cur: PlanId, panel: Panel, step: string): string {
@@ -131,7 +177,7 @@ function caption(d: Draft, scope: Scope, v: string | null, viewer: Viewer, cur: 
 }
 
 export function PreviewPanel() {
-  const { d, scope, v, pv, viewer } = useView();
+  const { d, scope, v, t, pv, viewer, diff } = useView();
   const setPv = useStore((s) => s.setPv);
   const offers = useStore((s) => s.offers);
   const cfg = resolveCfg(d, scope, v);
@@ -141,7 +187,7 @@ export function PreviewPanel() {
   const cap = caption(d, scope, v, viewer, pv.cur, panel, steps[Math.min(pv.step, steps.length - 1)]);
   const area = useRef<HTMLDivElement>(null);
   const spots = spotsFor(d, scope, v, viewer);
-  useRetag(area, (el) => editableText(el, spots));
+  useRetag(area, (el) => !diff && editableText(el, spots));
   const onClick = (e: MouseEvent) => {
     const el = (e.target as HTMLElement).closest<HTMLElement>('[data-edit]');
     if (!el) return;
@@ -159,14 +205,24 @@ export function PreviewPanel() {
           <Fa icon={faExpand} size={14} />
         </button>
       </div>
-      <div className={cx('pv-area', canEdit && 'can-edit')} ref={area} onClickCapture={canEdit ? onClick : undefined}>
-        <Stage device={pv.device} theme={pv.theme} fit="contain">
-          <Flow cfg={cfg} scope={scope} viewer={viewer} cur={pv.cur} device={pv.device} step={pv.step} onStep={(step) => setPv({ step })} offers={offers} />
-        </Stage>
-      </div>
+      {diff ? (
+        <div className="pv-area is-split">
+          <Split onEdit={canEdit ? openField : undefined} />
+        </div>
+      ) : (
+        <div className={cx('pv-area', canEdit && 'can-edit')} ref={area} onClickCapture={canEdit ? onClick : undefined}>
+          <Stage device={pv.device} theme={pv.theme} fit="contain">
+            <Flow cfg={cfg} scope={scope} viewer={viewer} cur={pv.cur} device={pv.device} step={pv.step} onStep={(step) => setPv({ step })} offers={offers} />
+          </Stage>
+        </div>
+      )}
       <div className="pv-foot">
         <StepsHere />
-        {cap ? <p className="pv-cap">{cap}</p> : <p className="pv-tip">{canEdit ? 'Click a title or a line of text to change it.' : 'Click through to see each screen.'}</p>}
+        {diff ? (
+          <button type="button" className="link pv-one" onClick={() => setPv({ diff: null })}>
+            Show only {v ? t?.variants.find((x) => x.id === v)?.name : scopeName(scope)}
+          </button>
+        ) : cap ? <p className="pv-cap">{cap}</p> : <p className="pv-tip">{canEdit ? 'Click a title or a line of text to change it.' : 'Click through to see each screen.'}</p>}
       </div>
     </div>
   );
@@ -187,7 +243,7 @@ export function Bar({ title, back = 'Back to editing', onClose, children }: { ti
 }
 
 export function FullPreview() {
-  const { d, scope, v, t, pv, viewer } = useView();
+  const { d, scope, v, t, pv, viewer, diff } = useView();
   const setPv = useStore((s) => s.setPv);
   const offers = useStore((s) => s.offers);
   const close = () => setPv({ full: false });
@@ -196,11 +252,15 @@ export function FullPreview() {
   return (
     <dialog className="fs" {...modal} aria-label="Full screen preview">
       <Bar title={`${scopeName(scope)}${t ? ` · ${v ? t.variants.find((x) => x.id === v)?.name : 'Original'}` : ''}`} onClose={close} />
-      <div className="fs-stage">
-        <Stage device={pv.device} theme={pv.theme} fit="contain" max={1}>
-          <Flow cfg={cfg} scope={scope} viewer={viewer} cur={pv.cur} device={pv.device} step={pv.step} onStep={(step) => setPv({ step })} offers={offers} />
-        </Stage>
-      </div>
+      {diff ? (
+        <Split />
+      ) : (
+        <div className="fs-stage">
+          <Stage device={pv.device} theme={pv.theme} fit="contain" max={1}>
+            <Flow cfg={cfg} scope={scope} viewer={viewer} cur={pv.cur} device={pv.device} step={pv.step} onStep={(step) => setPv({ step })} offers={offers} />
+          </Stage>
+        </div>
+      )}
       <div className="fs-foot">
         <StepsHere />
       </div>

@@ -1,10 +1,10 @@
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useState } from 'react';
 import { LAYOUT_NAMES, scopeName, type Layout, type PlanId, type Scope } from '../data';
 import { changes, get, getPlans, same, shortDate, testFor, useDraft, useStore, type Change, type Draft, type Viewer } from '../store';
 import { memberOn, whereItShows } from '../focus';
-import { Flow, Stage } from '../preview/Flow';
 import { resolveCfg, stepAt, stepsFor } from '../preview/resolve';
-import { diffKeys, spotsFor, tintChanges, useRetag } from '../preview/spots';
+import { diffKeys, pickedFirst } from '../preview/spots';
+import { Pane, type Side } from './Pane';
 import { Bar, Steps, Who, onlyMembers } from './PreviewPanel';
 import { plural } from './Overrides';
 import { cx, useCanEdit, useModal } from './Setting';
@@ -13,7 +13,6 @@ const place = (s: Scope) => (s === 'default' ? 'Default settings' : scopeName(s)
 
 // A test changes nothing until it splits people, so its first other version stands for it
 const versionOf = (d: Draft, scope: Scope) => testFor(d, scope)?.variants.find((x) => x.id !== 'a')?.id ?? null;
-type Side = { name: string; d: Draft; v: string | null };
 
 // what really looks different: an override that repeats Default is no change for the people who see it
 const seen = (a: Draft, b: Draft) => changes({ ...b, published: a }).filter((c) => !c.key || !same(get(a, c.place, c.key), get(b, c.place, c.key)));
@@ -197,14 +196,14 @@ function Sides({ cur, list, a, b, back, onClose, children }: { cur?: Change; lis
               <Pane
                 key={i}
                 side={s}
-                value={valueOn(cur, i, s.d)}
+                value={valueOn(cur, i, s.d) || LAYOUT_NAMES[s.cfg.layout as Layout]}
                 scope={scope}
                 viewer={viewer}
                 cur={plan}
                 step={Math.max(0, stepAt(steps[i], base[on]))}
                 onStep={(n) => setView((x) => ({ ...x, screen: steps[i][n] }))}
                 keys={keys}
-                plans={lists[i].filter((p) => !lists[1 - i].includes(p))}
+                plans={[...lists[i].filter((p) => !lists[1 - i].includes(p)), ...pickedFirst(keys, s.cfg, viewer, plan)]}
                 offers={offers ? s.d.offers.filter((o) => !same(o, sides[1 - i].d.offers.find((y) => y.id === o.id))).map((o) => o.id) : []}
                 focus={cur?.key}
                 at={id}
@@ -217,55 +216,5 @@ function Sides({ cur, list, a, b, back, onClose, children }: { cur?: Change; lis
         </div>
       </div>
     </>
-  );
-}
-
-type PaneProps = {
-  side: Side & { cfg: ReturnType<typeof resolveCfg> };
-  value: string;
-  scope: Scope;
-  viewer: Viewer;
-  cur: PlanId;
-  step: number;
-  onStep: (n: number) => void;
-  keys: Set<string>;
-  plans: PlanId[];
-  offers: string[];
-  focus?: string;
-  at: string;
-};
-function Pane({ side, value, scope, viewer, cur, step, onStep, keys, plans, offers, focus, at }: PaneProps) {
-  const pv = useStore((s) => s.pv);
-  const area = useRef<HTMLDivElement>(null);
-  const spots = spotsFor(side.d, scope, side.v, viewer);
-  useRetag(area, (el) => tintChanges(el, spots, keys, plans, offers));
-  // bring the picked change into view when it's further down the pop-up
-  useEffect(() => {
-    const t = setTimeout(() => {
-      const el = area.current;
-      const m = focus?.match(/^plan\.\w+/);
-      const hit = el?.querySelector<HTMLElement>(`[data-changed="${focus}"]`) ?? (m ? el?.querySelector<HTMLElement>(`[data-changed="${m[0]}"]`) : null);
-      let box = hit?.parentElement;
-      while (box && box !== el && !(box.scrollHeight > box.clientHeight + 2 && /auto|scroll/.test(getComputedStyle(box).overflowY))) box = box.parentElement;
-      if (!hit || !box || box === el) return;
-      const r = box.getBoundingClientRect();
-      const h = hit.getBoundingClientRect();
-      const zoom = r.height / box.offsetHeight || 1;
-      if (h.top < r.top || h.bottom > r.bottom) box.scrollTop += (h.top + h.height / 2 - r.top - r.height / 2) / zoom;
-    }, 60);
-    return () => clearTimeout(t);
-  }, [focus, at, step, viewer, pv.device]);
-  return (
-    <section className="hs-col">
-      <header>
-        <b>{side.name}</b>
-        <span title={value}>{value || LAYOUT_NAMES[side.cfg.layout as Layout]}</span>
-      </header>
-      <div className="fs-col-stage" ref={area}>
-        <Stage device={pv.device} theme={pv.theme} fit="contain" max={1}>
-          <Flow cfg={side.cfg} scope={scope} viewer={viewer} cur={cur} device={pv.device} step={step} onStep={onStep} offers={side.d.offers} />
-        </Stage>
-      </div>
-    </section>
   );
 }

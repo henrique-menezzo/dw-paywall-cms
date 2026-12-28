@@ -347,15 +347,11 @@ export function Editor() {
   const changed = changedKeys(d, scope, v);
   const tabs = panelsFor(scope);
 
-  // clicking through the preview moves the panel to the matching tab.
-  // Switching between New subscriber and Member keeps the tab you're on: the preview
-  // jumps to that tab's screen when the viewer has one (members skip checkout).
+  // clicking through the preview moves the panel to the matching tab. Switching who you see keeps the tab
   const lastViewer = useRef(viewer);
   useEffect(() => {
     if (lastViewer.current !== viewer) {
       lastViewer.current = viewer;
-      const i = stepAt(steps, stepForPanel(panel, viewer));
-      if (i >= 0 && i !== pv.step) setPv({ step: i });
       return;
     }
     const p = panelForStep(stepName, panel, viewer, cfg.layout);
@@ -397,7 +393,7 @@ export function Editor() {
               {x.running ? `Scheduled values are live. They end ${dayTime(x.until!)}.` : `New values go live here ${dayTime(x.at)}.`} <u>See them</u>
             </button>
           ))}
-          {scope !== 'default' && <OverridesCard key={`${scope}${v}`} scope={scope} keys={changed} v={v} vName={vName} onPick={openField} />}
+          {scope !== 'default' && <OverridesCard scope={scope} keys={changed} v={v} vName={vName} />}
           {scope !== 'profile' && (
             <Card title="What people see" aside={<Mark k="paywall.layout" label="What people see" />} className="is-settings">
               <WhatPeopleSee />

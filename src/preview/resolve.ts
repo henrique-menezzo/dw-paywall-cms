@@ -79,6 +79,9 @@ export function resolveCfg(d: Draft, scope: Scope, v: string | null = null): Cfg
   };
 }
 
+// the plan that's already picked when it opens
+export const opensOn = (cfg: Cfg, shown: PlanView[]): PlanId | undefined => shown.find((p) => p.id === cfg.preselect)?.id ?? shown[0]?.id;
+
 // what a member on `cur` sees: only plans above theirs, and only the ones this entry point includes
 export const visiblePlans = (cfg: Cfg, viewer: Viewer, cur: PlanId) => (viewer !== 'member' ? cfg.plans : cfg.plans.filter((p) => plan(p.id).rank > plan(cur).rank));
 

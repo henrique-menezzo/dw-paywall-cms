@@ -6,7 +6,7 @@ import { OverrideList, plural } from '../components/Overrides';
 import { PublishButton } from '../components/Publish';
 import { cx } from '../components/Setting';
 import { AB, INITIATORS, LAYOUT_NAMES, scopeName, type Layout, type Scope } from '../data';
-import { openField } from '../focus';
+import { seeChange } from '../focus';
 import { changedKeys, dayTime, get, scheduledIn, testFor, useDraft, useStore, type Draft } from '../store';
 
 function Discounts({ d, scope }: { d: Draft; scope: Scope }) {
@@ -78,7 +78,7 @@ function Row({ scope }: { scope: Scope }) {
           keys={keys}
           onPick={(k) => {
             go('editor', scope);
-            openField(k);
+            seeChange(k);
           }}
           onReset={(k) => resetIn(scope, [k])}
         />

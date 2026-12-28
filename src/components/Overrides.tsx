@@ -1,9 +1,7 @@
-import { useState } from 'react';
-import { faChevronDown } from '@fortawesome/free-solid-svg-icons';
-import { Fa } from './Icon';
 import { cx, useCanEdit } from './Setting';
 import { fieldLabel, type Scope } from '../data';
 import { get, parentValue, show, useDraft, useStore } from '../store';
+import { ALL, openField, seeChange } from '../focus';
 
 export const plural = (n: number, word: string) => `${n} ${n === 1 ? word : `${word}s`}`;
 
@@ -32,9 +30,10 @@ export function OverrideList({ scope, keys, v = null, onPick, onReset }: { scope
   );
 }
 
-// top of the panel: how many, which ones, and the full list one click away
-export function OverridesCard({ scope, keys, v, vName, onPick }: { scope: Scope; keys: string[]; v: string | null; vName?: string; onPick: (k: string) => void }) {
-  const [open, setOpen] = useState(false);
+// top of the panel: every override, one line each. Clicking one shows it next to Default in the preview
+export function OverridesCard({ scope, keys, v, vName }: { scope: Scope; keys: string[]; v: string | null; vName?: string }) {
+  const d = useDraft();
+  const diff = useStore((s) => s.pv.diff);
   const reset = useStore((s) => s.reset);
   const resetAll = useStore((s) => s.resetAll);
   const canEdit = useCanEdit();
@@ -52,23 +51,48 @@ export function OverridesCard({ scope, keys, v, vName, onPick }: { scope: Scope;
         )}
       </p>
     );
+  const all = keys.length > 1;
   return (
-    <section className={cx('ovr', v && 'is-variant', open && 'is-open')}>
-      <button type="button" className="ovr-h" aria-expanded={open} onClick={() => setOpen(!open)}>
-        <i className={cx('dot', v && 'is-variant')} />
-        <b>{v ? `${plural(keys.length, 'change')} in ${vName}` : plural(keys.length, 'override')}</b>
-        <span>{!open && keys.map(fieldLabel).join(', ')}</span>
-        <Fa icon={faChevronDown} size={11} />
-      </button>
-      {open && (
-        <>
-          <OverrideList scope={scope} keys={keys} v={v} onPick={onPick} onReset={reset} />
-          {canEdit && keys.length > 1 && (
-            <button type="button" className="link is-quiet ovr-all" onClick={resetAll}>
-              Reset all
-            </button>
-          )}
-        </>
+    <section className={cx('ovr', v && 'is-variant')}>
+      <header className="ovr-h">
+        <div>
+          <h2>{v ? `${plural(keys.length, 'change')} in ${vName}` : plural(keys.length, 'override')}</h2>
+          <p>Click one to see what changed.</p>
+        </div>
+        {all && (
+          <button type="button" className="ovr-see" aria-pressed={diff === ALL} onClick={() => seeChange(ALL)}>
+            See all
+          </button>
+        )}
+      </header>
+      <ul className="ovr-rows">
+        {keys.map((k) => {
+          const on = diff === k;
+          const now = show(get(d, scope, k, v), k);
+          return (
+            <li key={k} className={cx(on && 'is-on')}>
+              <button type="button" aria-pressed={on} title={`${show(parentValue(d, scope, k, v), k)} → ${now}`} onClick={() => seeChange(k)}>
+                <b>{fieldLabel(k)}</b>
+                <span>{now}</span>
+              </button>
+              {on && canEdit && (
+                <span className="ovr-do">
+                  <button type="button" className="link" onClick={() => openField(k)} aria-label={`Edit ${fieldLabel(k)}`}>
+                    Edit
+                  </button>
+                  <button type="button" className="link is-quiet" onClick={() => reset(k)} aria-label={`Reset ${fieldLabel(k)}`}>
+                    Reset
+                  </button>
+                </span>
+              )}
+            </li>
+          );
+        })}
+      </ul>
+      {canEdit && all && (
+        <button type="button" className="link is-quiet ovr-all" onClick={resetAll}>
+          Reset all
+        </button>
       )}
     </section>
   );

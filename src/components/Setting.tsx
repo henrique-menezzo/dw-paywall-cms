@@ -2,7 +2,7 @@ import { createContext, useContext, useEffect, useId, useRef, useState, type Rea
 import { checkCode, discountFor, initiator, plan, RECURLY, type Badge, type BadgeStyle, type Discount, type Display, type Method, type PlanId, type Value } from '../data';
 import { fmt, money, price } from '../price';
 import { get, overriddenIn, parentValue, show, source, testFor, useDraft, useStore } from '../store';
-import { openField, showField } from '../focus';
+import { openField, seeChange, showField } from '../focus';
 
 export const cx = (...a: (string | false | null | undefined)[]) => a.filter(Boolean).join(' ');
 
@@ -102,12 +102,15 @@ function OverriddenOn({ ids, k }: { ids: string[]; k: string }) {
 export function Mark({ k, label }: { k: string; label?: string }) {
   const s = useSetting(k);
   const canEdit = useCanEdit();
+  const on = useStore((x) => x.pv.diff === k);
   if (s.scope === 'default') return <OverriddenOn ids={s.overrides} k={k} />;
   if (!s.mine) return null;
   return (
     <span className={cx('f-mark', s.variant && 'is-variant')}>
-      <i />
-      {s.variant ? 'Changed' : 'Override'}
+      <button type="button" className="f-see" aria-pressed={on} title={`See it next to ${s.variant ? 'the original' : 'Default'}`} onClick={() => seeChange(k)}>
+        <i />
+        {s.variant ? 'Changed' : 'Override'}
+      </button>
       {canEdit && (
         <button type="button" onClick={s.reset} aria-label={`Reset ${label ?? ''}`.trim()}>
           Reset

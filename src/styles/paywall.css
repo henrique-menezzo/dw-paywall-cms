@@ -535,6 +535,26 @@ code {
 .f-mark.is-variant {
   color: var(--var);
 }
+.f-mark .f-see {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  height: 24px;
+  margin: -2px -6px;
+  padding: 0 8px;
+  border-radius: 12px;
+  color: inherit;
+}
+.f-mark .f-see:hover,
+.f-mark .f-see[aria-pressed='true'] {
+  background: var(--chg-tint);
+  color: inherit;
+  text-decoration: none;
+}
+.f-mark.is-variant .f-see:hover,
+.f-mark.is-variant .f-see[aria-pressed='true'] {
+  background: var(--var-tint);
+}
 .f-mark button {
   margin-left: 6px;
   font-size: 12px;
@@ -1702,7 +1722,7 @@ dialog.fs {
 }
 
 /* ---------- click text in the preview to edit it ---------- */
-.pv-area.can-edit .pv-stage [data-edit] {
+:is(.pv-area, .fs-col-stage).can-edit .pv-stage [data-edit] {
   cursor: text;
   border-radius: 4px;
   transition: background-color 0.15s;
@@ -1936,35 +1956,111 @@ button.ver:hover {
   font-weight: 600;
   color: var(--ink);
 }
+.ovr:not(.is-none) {
+  padding: 16px 10px 10px;
+}
 .ovr-h {
   display: flex;
-  align-items: center;
-  gap: 10px;
-  width: 100%;
-  min-height: 48px;
-  padding: 0 20px 0 24px;
-  text-align: left;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 0 6px 8px 14px;
 }
-.ovr-h b {
-  flex-shrink: 0;
-  max-width: 100%;
-  font-size: 14px;
+.ovr-h h2 {
+  font-size: 16px;
+  line-height: 22px;
   font-weight: 700;
+  color: var(--ink);
+}
+.ovr-h p {
+  font-size: 13px;
+  line-height: 18px;
+  color: var(--muted);
+}
+.ovr-see {
+  flex-shrink: 0;
+  height: 32px;
+  padding: 0 14px;
+  border-radius: 16px;
+  background: #fff;
+  font-size: 13px;
+  font-weight: 600;
   color: var(--chg);
 }
-.ovr.is-variant .ovr-h b {
+.ovr-see[aria-pressed='true'] {
+  background: var(--chg);
+  color: #fff;
+}
+.ovr.is-variant .ovr-see {
   color: var(--var);
 }
-.ovr-h span {
+.ovr.is-variant .ovr-see[aria-pressed='true'] {
+  background: var(--var);
+  color: #fff;
+}
+/* one line each, always the same height, so clicking down the list never moves it */
+.ovr-rows {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.ovr-rows li {
+  display: flex;
+  align-items: center;
+  height: 38px;
+  border-radius: 9px;
+}
+.ovr-rows li:hover {
+  background: rgba(255, 255, 255, 0.6);
+}
+.ovr-rows li.is-on {
+  background: #fff;
+}
+.ovr-rows li > button {
+  flex: 1;
+  min-width: 0;
+  height: 100%;
+  display: flex;
+  align-items: center;
+  gap: 16px;
+  padding: 0 14px;
+  text-align: left;
+  font-size: 14px;
+}
+.ovr-rows b {
+  flex-shrink: 0;
+  max-width: 60%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-weight: 600;
+  color: var(--ink);
+}
+.ovr-rows li.is-on b {
+  color: var(--chg);
+}
+.is-variant .ovr-rows li.is-on b {
+  color: var(--var);
+}
+.ovr-rows li > button span {
   flex: 1;
   min-width: 0;
   overflow: hidden;
+  text-align: right;
   text-overflow: ellipsis;
   white-space: nowrap;
   font-size: 13px;
   color: var(--muted);
 }
-.ovr-h svg,
+.ovr-do {
+  flex-shrink: 0;
+  display: inline-flex;
+  gap: 14px;
+  padding: 0 14px 0 2px;
+}
+.ovr-do .link {
+  font-size: 13px;
+}
 .ovr-btn svg {
   flex-shrink: 0;
   color: var(--soft);
@@ -1977,9 +2073,6 @@ button.ver:hover {
   margin: 0;
   padding: 0;
   list-style: none;
-}
-.ovr .ovr-list {
-  padding: 0 10px 6px;
 }
 .ovr-list li {
   display: flex;
@@ -2014,7 +2107,7 @@ button.ver:hover {
   color: var(--soft);
 }
 .ovr-all {
-  margin: 0 24px 14px;
+  margin: 6px 14px 6px;
 }
 .ov-item .ovr-list {
   padding: 6px;
@@ -2315,6 +2408,7 @@ button.hs-v:hover {
   flex-direction: column;
 }
 .hs-cols {
+  --seen: rgba(74, 121, 255, 0.24);
   flex: 1;
   min-height: 0;
   display: grid;
@@ -2351,6 +2445,9 @@ button.hs-v:hover {
   text-overflow: ellipsis;
 }
 /* a desktop screen is wider than tall: keep its name right above it */
+.hs-cols.is-variant {
+  --seen: rgba(122, 79, 209, 0.24);
+}
 .hs-cols.is-desktop .hs-col {
   justify-content: center;
 }
@@ -2358,19 +2455,59 @@ button.hs-v:hover {
   flex: 0 1 auto;
   aspect-ratio: 1280 / 800;
 }
-.hs .dot.is-variant {
-  background: var(--chg);
-}
 /* what changed gets a soft tint, the same width all around the text */
-.hs .pv-stage [data-changed] {
+.hs-col .pv-stage [data-changed] {
   border-radius: 3px;
-  background-color: rgba(74, 121, 255, 0.24);
+  background-color: var(--seen);
 }
-.hs .pv-stage :is(h1, h2, h3, h4, p, span, b, strong, em, small, label)[data-changed] {
-  box-shadow: 0 0 0 4px rgba(74, 121, 255, 0.24);
+.hs-col .pv-stage :is(h1, h2, h3, h4, p, span, b, strong, em, small, label)[data-changed] {
+  box-shadow: 0 0 0 4px var(--seen);
 }
-.hs .pv-stage [data-plan][data-changed] {
+.hs-col .pv-stage [data-plan][data-changed] {
   border-radius: 4px;
+}
+/* the same before and after, inside the editor's preview */
+.pv-area.is-split {
+  display: flex;
+  padding: 14px 16px 16px;
+}
+.pv-area .hs-cols {
+  gap: 16px;
+  padding: 0;
+}
+.pv-area .hs-col {
+  gap: 10px;
+}
+.pv-area .hs-col > header span {
+  font-size: 15px;
+  line-height: 20px;
+}
+/* desktop screens are wide: one over the other, each with its name on a single line */
+.pv-area .hs-cols.is-desktop {
+  grid-template-columns: none;
+  grid-template-rows: repeat(2, minmax(0, 1fr));
+  gap: 14px;
+}
+.pv-area .hs-cols.is-desktop .hs-col {
+  gap: 8px;
+}
+.pv-area .hs-cols.is-desktop .hs-col > header {
+  flex-direction: row;
+  align-items: baseline;
+  justify-content: center;
+  gap: 8px;
+}
+.pv-area .hs-cols.is-desktop .hs-col > header b {
+  flex-shrink: 0;
+}
+.pv-area .hs-cols.is-desktop .fs-col-stage {
+  flex: 1;
+  aspect-ratio: auto;
+}
+.pv-one {
+  height: 18px;
+  font-size: 13px;
+  line-height: 18px;
 }
 @media (max-width: 1250px) {
   .pub-wrap .ro span {
