@@ -1162,15 +1162,44 @@ code {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
-  gap: 8px;
-  padding: 10px 10px 10px 14px;
+  gap: 8px 6px;
+  padding: 10px;
+}
+.pv-bar .seg:not(.is-icons) button {
+  padding-inline: 10px;
+}
+.pv-bar .pv-cur select {
+  padding: 0 25px 0 10px;
+  background-position: right 9px center;
 }
 .pv-who {
-  flex: 1 0 auto;
   display: flex;
   align-items: center;
   gap: 8px;
-  min-width: 0;
+}
+/* who's there wraps piece by piece, so on a narrow page the icons share the second line with Saved card */
+.pv-bar .pv-who {
+  display: contents;
+}
+.pv-tools {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  margin-left: auto;
+}
+.pv-tools .is-icons button {
+  width: 32px;
+  padding: 0;
+}
+.pv-who .tg {
+  height: 36px;
+  gap: 8px;
+  padding: 0 4px;
+}
+.pv-who .tg-label {
+  font-size: 13px;
+  font-weight: 600;
+  white-space: nowrap;
 }
 .pv .seg,
 .fs .seg {

@@ -1,11 +1,11 @@
 import { useEffect, useState } from 'react';
 import { LAYOUT_NAMES, scopeName, type Layout, type PlanId, type Scope } from '../data';
-import { changes, get, getPlans, hasCard, isMember, same, shortDate, testFor, useDraft, useStore, viewerOn, withCard, type Change, type Draft, type Viewer } from '../store';
+import { changes, get, getPlans, isMember, same, shortDate, testFor, useDraft, useStore, viewerOn, type Change, type Draft, type Viewer } from '../store';
 import { memberOn, whereItShows } from '../focus';
 import { resolveCfg, stepAt, stepsFor } from '../preview/resolve';
 import { diffKeys, pickedFirst } from '../preview/spots';
 import { Pane, type Side } from './Pane';
-import { Bar, CardSwitch, Steps, Who, paying } from './PreviewPanel';
+import { Bar, Steps, Who, cardOn } from './PreviewPanel';
 import { plural } from './Overrides';
 import { cx, useCanEdit, useModal } from './Setting';
 
@@ -186,7 +186,7 @@ function Sides({ cur, list, a, b, back, onClose, children }: { cur?: Change; lis
   return (
     <>
       <Bar title="History" back={back} onClose={onClose}>
-        <Who scope={scope} viewer={viewer} cur={plan} set={(x) => setView((y) => ({ ...y, ...x }))} />
+        <Who scope={scope} viewer={viewer} cur={plan} set={(x) => setView((y) => ({ ...y, ...x, screen: cardOn(viewer, x.viewer) || (x.viewer && y.screen === 'Add card') ? 'Checkout' : y.screen }))} />
       </Bar>
       <div className="hs-body">
         {children}
@@ -212,7 +212,6 @@ function Sides({ cur, list, a, b, back, onClose, children }: { cur?: Change; lis
           </div>
           <div className="fs-foot">
             <Steps steps={base} on={on} viewer={viewer} set={(i) => setView((x) => ({ ...x, screen: base[i] }))} marks={marks} />
-            {viewer !== 'anon' && paying(base[on]) && <CardSwitch on={hasCard(viewer)} set={(x) => setView((y) => ({ ...y, viewer: withCard(viewer, x), screen: 'Checkout' }))} />}
           </div>
         </div>
       </div>

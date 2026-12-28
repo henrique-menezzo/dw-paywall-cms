@@ -6,7 +6,7 @@ import { Card, Field, Mark, Methods, Text, Toggle, cx, useCanEdit, useSetting } 
 import { PlansEditor } from '../components/PlansEditor';
 import { OfferCards } from '../components/OfferCards';
 import { OverridesCard, plural } from '../components/Overrides';
-import { PreviewPanel, useSavedCard } from '../components/PreviewPanel';
+import { PreviewPanel } from '../components/PreviewPanel';
 import { PublishButton } from '../components/Publish';
 import { AB, INITIATORS, LAYOUT_NAMES, initiator, scopeName, type InitiatorId, type Layout, type Method, type Scope } from '../data';
 import { openField, showField } from '../focus';
@@ -326,21 +326,8 @@ const Tokens = () => (
 );
 
 function CheckoutTab() {
-  const card = useSavedCard();
   return (
     <>
-      {/* only people with an account can have a card on file */}
-      {card.shown && (
-        <Card>
-          <div className="f">
-            <div className="f is-row">
-              <span className="f-label">Saved card</span>
-              <Toggle free on={card.on} set={card.set} name="Saved card" />
-            </div>
-            <p className="f-hint">Preview only. How checkout looks with a card on file.</p>
-          </div>
-        </Card>
-      )}
       <Card title="Payment">
         <Field k="checkout.methods" label="Payment methods" hint="Apple Pay shows in Safari, Google Pay in Chrome.">
           {(v, set) => <Methods value={(v as Method[]) ?? []} set={(x) => set(x)} />}

@@ -26,7 +26,8 @@ function useView() {
 
 export const onlyMembers = (scope: Scope) => scope === 'manageMembershipOffer' || scope === 'profile';
 
-// No account, or an account and the plan it has. Whether there's a card on file is asked on checkout, where it shows
+// No account, or an account: the plan it has, and whether there's a card on file. The card changes the whole flow,
+// since the plans and the payment become one screen
 export function Who({ scope, viewer, cur, set }: { scope: Scope; viewer: Viewer; cur: PlanId; set: (x: { viewer?: Viewer; cur?: PlanId }) => void }) {
   const members = onlyMembers(scope);
   const account = viewer !== 'anon';
@@ -50,8 +51,7 @@ export function Who({ scope, viewer, cur, set }: { scope: Scope; viewer: Viewer;
             value={isMember(viewer) ? cur : 'free'}
             onChange={(e) => {
               const id = e.target.value as PlanId | 'free';
-              // members pay with the card they have, so that's how they start
-              set(id === 'free' ? { viewer: 'new' } : { viewer: isMember(viewer) ? viewer : 'member', cur: id });
+              set(id === 'free' ? { viewer: withCard('new', hasCard(viewer)) } : { viewer: withCard('member', hasCard(viewer)), cur: id });
             }}
             aria-label="Plan they have"
           >
@@ -64,9 +64,12 @@ export function Who({ scope, viewer, cur, set }: { scope: Scope; viewer: Viewer;
           </select>
         </label>
       )}
+      {account && scope !== 'profile' && <Toggle free on={hasCard(viewer)} set={(x) => set({ viewer: withCard(viewer, x) })} label="Saved card" />}
     </div>
   );
 }
+// turning the card on goes to the screen where it shows
+export const cardOn = (before: Viewer, after?: Viewer) => !!after && hasCard(after) && !hasCard(before);
 
 // the one for the page you're editing
 function WhoHere() {
@@ -74,29 +77,11 @@ function WhoHere() {
   const setPv = useStore((s) => s.setPv);
   const panel = useStore((s) => s.panel);
   // switching keeps the tab you're on, and shows its screen
-  const step = (who: Viewer) => Math.max(0, stepAt(stepsFor(scope, resolveCfg(d, scope, v), who) as string[], stepForPanel(panel)));
+  const step = (who: Viewer) => Math.max(0, stepAt(stepsFor(scope, resolveCfg(d, scope, v), who) as string[], cardOn(viewer, who) ? 'Checkout' : stepForPanel(panel)));
   return <Who scope={scope} viewer={viewer} cur={pv.cur} set={(x) => setPv(x.viewer && x.viewer !== viewer ? { ...x, step: step(x.viewer) } : x)} />;
 }
 
-// Someone with a card on file pays on another screen. It's about the person in the preview, so nothing here is published
-export function useSavedCard() {
-  const { d, scope, v, viewer } = useView();
-  const setPv = useStore((s) => s.setPv);
-  const set = (on: boolean) => {
-    const who = withCard(viewer, on);
-    setPv({ viewer: who, step: stepsFor(scope, resolveCfg(d, scope, v), who).indexOf('Checkout') });
-  };
-  return { shown: viewer !== 'anon', on: hasCard(viewer), set };
-}
-export const paying = (step: string) => step === 'Checkout' || step === 'Add card';
-export const CardSwitch = ({ on, set }: { on: boolean; set: (x: boolean) => void }) => <Toggle free on={on} set={set} label="Saved card" />;
-// full screen has no Checkout tab, so it goes under the screen
-function CardHere() {
-  const { d, scope, v, pv, viewer } = useView();
-  const card = useSavedCard();
-  const steps = stepsFor(scope, resolveCfg(d, scope, v), viewer);
-  return card.shown && paying(steps[Math.min(pv.step, steps.length - 1)]) ? <CardSwitch on={card.on} set={card.set} /> : null;
-}
+const paying = (step: string) => step === 'Checkout' || step === 'Add card';
 
 export function Device() {
   const pv = useStore((s) => s.pv);
@@ -233,11 +218,13 @@ export function PreviewPanel() {
     <div className="pv">
       <div className="pv-bar">
         <WhoHere />
-        <ThemeSwitch />
-        <Device />
-        <button type="button" className="icon-btn" title="Full screen" onClick={() => setPv({ full: true })}>
-          <Fa icon={faExpand} size={14} />
-        </button>
+        <div className="pv-tools">
+          <ThemeSwitch />
+          <Device />
+          <button type="button" className="icon-btn" title="Full screen" onClick={() => setPv({ full: true })}>
+            <Fa icon={faExpand} size={14} />
+          </button>
+        </div>
       </div>
       {diff ? (
         <div className="pv-area is-split">
@@ -297,7 +284,6 @@ export function FullPreview() {
       )}
       <div className="fs-foot">
         <StepsHere />
-        <CardHere />
       </div>
     </dialog>
   );
@@ -336,7 +322,7 @@ export function Compare() {
   const on = Math.max(0, stepAt(base, screen));
   const now = base[on];
   // the editor stays on the same screen for when this closes
-  const goTo = (name: string, who: Partial<{ viewer: Viewer }> = {}) => {
+  const goTo = (name: string, who: { viewer?: Viewer; cur?: PlanId } = {}) => {
     setScreen(name);
     setPv({ ...who, step: Math.max(0, stepAt(mine, name)) });
   };
@@ -358,7 +344,9 @@ export function Compare() {
   };
   return (
     <dialog className="fs" {...modal} aria-label="Compare versions">
-      <Bar title={t.name} onClose={close} />
+      <Bar title={t.name} onClose={close}>
+        <Who scope={scope} viewer={viewer} cur={pv.cur} set={(x) => (x.viewer && x.viewer !== viewer ? goTo(cardOn(viewer, x.viewer) ? 'Checkout' : now === 'Add card' ? 'Checkout' : now, x) : setPv(x))} />
+      </Bar>
       <div className="fs-cols" style={{ gridTemplateColumns: `repeat(${t.variants.length}, minmax(0, 1fr))` }}>
         {t.variants.map((x, i) => {
           const cfg = resolveCfg(d, scope, x.id === 'a' ? null : x.id);
@@ -407,7 +395,6 @@ export function Compare() {
       </div>
       <div className="fs-foot">
         <Steps steps={base} on={on} viewer={viewer} set={(i) => goTo(base[i])} marks={marks} variant />
-        {viewer !== 'anon' && paying(now) && <CardSwitch on={hasCard(viewer)} set={(x) => goTo('Checkout', { viewer: withCard(viewer, x) })} />}
       </div>
     </dialog>
   );

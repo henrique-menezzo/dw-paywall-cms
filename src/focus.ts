@@ -1,12 +1,14 @@
 import { MEMBER_PLANS, type PlanId, type Scope } from './data';
-import { changedKeys, currentDraft, hasCard, isMember, panelFor, panelsFor, skipOnPaywall, stepForPanel, useStore, viewerOn, type Draft, type Viewer } from './store';
+import { changedKeys, currentDraft, hasCard, isMember, panelFor, panelsFor, skipOnPaywall, stepForPanel, useStore, viewerOn, withCard, type Draft, type Viewer } from './store';
 import { resolveCfg, stepAt, stepsFor, visiblePlans, type Cfg } from './preview/resolve';
 
 // who sees this setting, and on which screen. Empty = whatever is on already works
 export function whereItShows(k: string, viewer: Viewer, d: Draft, scope: Scope, variant: string | null = null): { viewer?: Viewer; step?: string } {
   // someone who can subscribe, and someone who can upgrade: whoever is on, when it's one of them
-  const buyer: Viewer = isMember(viewer) ? 'new' : viewer;
-  const member: Viewer = isMember(viewer) ? viewer : 'member';
+  const buyer: Viewer = isMember(viewer) ? withCard('new', hasCard(viewer)) : viewer;
+  const member: Viewer = isMember(viewer) ? viewer : withCard('member', hasCard(viewer));
+  // with a card on file the pop-up goes straight to paying, so the paywall button isn't there
+  if (/^(paywall|plan\.\w+)\.cta$/.test(k) && hasCard(viewer) && resolveCfg(d, scope, variant).layout === 'modal') return { viewer: withCard(viewer, false), step: 'Paywall' };
   if (k === 'paywall.upgradeTitle') return { viewer: member, step: 'Paywall' };
   if (k === 'paywall.title') return { viewer: buyer, step: 'Paywall' };
   if (k === 'checkout.freeMember') return { viewer: buyer === 'saved' ? 'new' : buyer, step: 'Paywall' };
@@ -15,6 +17,8 @@ export function whereItShows(k: string, viewer: Viewer, d: Draft, scope: Scope, 
   if (k === 'checkout.methods' || k === 'checkout.express') return { viewer: viewer === 'member' ? 'nocard' : viewer === 'saved' ? 'new' : viewer, step: 'Checkout' };
   if (k === 'checkout.success' || k.startsWith('upgrade.offer')) return { viewer: buyer, step: 'Success' };
   if (k === 'upgrade.success') return { viewer: member, step: 'Success' };
+  // the credit and the total show with or without a card, the button only with one
+  if (k === 'upgrade.credit' || k === 'upgrade.dueToday') return { viewer: member, step: 'Checkout' };
   if (k.startsWith('upgrade.')) return { viewer: 'member', step: 'Checkout' };
   if (k.startsWith('paywall.') || k.startsWith('plan.') || k.startsWith('plans.') || k.startsWith('rollout.')) return { step: 'Paywall' };
   return {};
@@ -95,7 +99,7 @@ export function seeChange(k: string) {
   if (sees(now.cur)) return;
   const other = MEMBER_PLANS.find(sees);
   if (other) st.setPv({ cur: other });
-  else if (!fixed) st.setPv({ viewer: 'new', step: 0 });
+  else if (!fixed) st.setPv({ viewer: withCard('new', hasCard(now.viewer)), step: 0 });
 }
 
 // go to a setting: its tab, its plan, then the field itself
