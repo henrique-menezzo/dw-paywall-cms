@@ -131,10 +131,10 @@ function PlanList({ onOpen }: { onOpen: (id: PlanId) => void }) {
         </p>
       </div>
       {!profile && (
-        <Field k="plans.preselect" label="Selected when it opens">
+        <Field k="plans.preselect" label="Pre-selected plan">
           {(val, set) => (
             <label className="sel">
-              <select value={(val as string) ?? ''} onChange={(e) => set(e.target.value)} aria-label="Selected when it opens">
+              <select value={(val as string) ?? ''} onChange={(e) => set(e.target.value)} aria-label="Pre-selected plan">
                 <option value="">The first plan</option>
                 {list.map((id) => (
                   <option key={id} value={id}>

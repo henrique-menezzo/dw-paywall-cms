@@ -1,6 +1,6 @@
 // Everything here comes from the two Firebase configs in prod (Native Checkout + Paywall Drawer, doc "Prod Configs")
-// and from GROW-1626 for the real prices. The CMS stores one flat map of defaults and, per entry point, only the
-// keys it changes. Whatever an entry point doesn't change, it takes from the default.
+// and from GROW-1626 for the real prices. The CMS stores one flat map of defaults and, per initiator, only the
+// keys it changes. Whatever an initiator doesn't change, it takes from the default.
 
 export type PlanId = 'reader' | 'insider' | 'insider_plus' | 'all_access' | 'lifetime';
 export type Cadence = 'year' | 'month' | 'once';
@@ -37,7 +37,7 @@ export type Method = 'card' | 'apple' | 'google';
 export type Value = string | number | boolean | string[] | Badge | Discount | null;
 export type Values = Record<string, Value>;
 
-// ---------- entry points ----------
+// ---------- initiators ----------
 export type InitiatorId =
   | 'episode'
   | 'episode_all_access'
@@ -92,7 +92,7 @@ export const FIELDS: Record<string, FieldDef> = {
   'paywall.subtitle': { label: 'Small line', section: 'paywall' },
   'paywall.cta': { label: 'Button', section: 'paywall', help: 'A plan with its own button label uses that one when it’s selected.' },
   'plans.list': { label: 'Plans shown', section: 'plans' },
-  'plans.preselect': { label: 'Selected when it opens', section: 'plans' },
+  'plans.preselect': { label: 'Pre-selected plan', section: 'plans' },
   'checkout.dismiss': { label: 'Close link for members', section: 'checkout', help: 'Members who don’t want to upgrade.' },
   'checkout.freeMember': { label: 'Close link', section: 'checkout', help: 'People without a paid plan.' },
   'checkout.express': { label: 'Apple Pay and Google Pay heading', section: 'checkout' },
@@ -183,7 +183,7 @@ export const DEFAULTS: Values = {
   'upgrade.dueToday': 'Due Today',
 };
 
-// What prod changes per entry point. Values equal to the default count as inherited (e.g. every
+// What prod changes per initiator. Values equal to the default count as inherited (e.g. every
 // "includePlans" that is just Monthly, Annual, All Access).
 export const SEED_OVERRIDES: Partial<Record<Scope, Values>> = {
   episode: { 'checkout.dismiss': 'Continue to Watch' },
@@ -273,7 +273,7 @@ export const SEED_OFFERS: OfferCard[] = [
 
 // ---------- A/B tests ----------
 export type Variant = { id: string; name: string; split: number; values: Values };
-// a test covers the whole flow of one entry point: a version can change anything in it
+// a test covers the whole flow of one initiator: a version can change anything in it
 export type Test = { id: string; scope: InitiatorId; name: string; status: 'draft' | 'live' | 'ended'; started?: string; variants: Variant[] };
 export const SEED_TESTS: Test[] = [
   {

@@ -418,7 +418,7 @@ export function Flow({ cfg, scope, viewer, cur, device, step, onStep, offers, of
         <div className="dw-note">
           <b>Nothing to upgrade to</b>
           <span>
-            {member ? `No plan here is above ${plan(cur).name}, so this member doesn’t see a paywall.` : 'This entry point shows no plans.'}
+            {member ? `No plan here is above ${plan(cur).name}, so this member doesn’t see a paywall.` : 'This initiator shows no plans.'}
           </span>
         </div>
       </Page>

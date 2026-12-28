@@ -64,7 +64,7 @@ export function Who({ scope, viewer, cur, set }: { scope: Scope; viewer: Viewer;
           </select>
         </label>
       )}
-      {account && scope !== 'profile' && <Toggle free on={hasCard(viewer)} set={(x) => set({ viewer: withCard(viewer, x) })} label="Saved card" />}
+      {account && scope !== 'profile' && <Toggle free on={hasCard(viewer)} set={(x) => set({ viewer: withCard(viewer, x) })} label="Express Checkout" />}
     </div>
   );
 }

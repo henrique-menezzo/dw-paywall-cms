@@ -104,7 +104,7 @@ export function Overview() {
       <button type="button" className="ov-default ov-row" onClick={() => go('editor', 'default')}>
         <span className="ov-name">
           <b>Default settings</b>
-          <small>Every entry point starts from these</small>
+          <small>Every initiator starts from these</small>
         </span>
         <span>{opensAs(d, 'default')}</span>
         <Discounts d={d} scope="default" />
@@ -114,7 +114,7 @@ export function Overview() {
 
       <div className="ov-list">
         <div className="ov-row is-head">
-          <span>Entry point</span>
+          <span>Initiator</span>
           <span>Opens as</span>
           <span>Discount</span>
           <span>Overrides</span>

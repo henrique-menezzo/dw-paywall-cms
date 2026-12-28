@@ -81,7 +81,7 @@ function seedHistory(live: Draft): Release[] {
     }
     x.overrides.homepage['paywall.title'] = 'Our Biggest Sale of the Year';
   });
-  // before the pop-up, every entry point opened a drawer. Articles always had their own
+  // before the pop-up, every initiator opened a drawer. Articles always had their own
   const saleInDrawer = from(sale, (x) => {
     x.defaults['paywall.layout'] = 'drawer';
     for (const sc in x.overrides) {
@@ -166,7 +166,7 @@ export function changedKeys(d: Draft, scope: Scope, v: string | null = null): st
   // in the order of the flow, so the list reads like the screen
   return keys.sort((a, b) => ORDER.indexOf(a) - ORDER.indexOf(b));
 }
-// entry points that change this default key
+// initiators that change this default key
 export const overriddenIn = (d: Draft, key: string) => INITIATORS.filter((i) => key in (d.overrides[i.id] ?? {})).map((i) => i.id);
 
 // ---------- scheduled changes ----------
@@ -587,7 +587,7 @@ export const useStore = create<State>((set, getS) => {
       const s = getS();
       const t = testFor(draftOf(s), s.scope);
       if (!t) return;
-      // keeping a variant moves its changes onto the entry point
+      // keeping a variant moves its changes onto the initiator
       if (keep) {
         const vr = t.variants.find((v) => v.id === keep);
         if (vr) {

@@ -59,7 +59,7 @@ export function TestDialog({ scope }: { scope: InitiatorId }) {
                   <i className={`vdot is-v${i}`} />
                   <span>
                     <b>{v.name}</b>
-                    <small>{v.id === 'a' ? 'The entry point stays as it is' : `Its ${versionChanges(d, scope, v.id)} ${versionChanges(d, scope, v.id) === 1 ? 'change moves' : 'changes move'} to the entry point`}</small>
+                    <small>{v.id === 'a' ? 'The initiator stays as it is' : `Its ${versionChanges(d, scope, v.id)} ${versionChanges(d, scope, v.id) === 1 ? 'change moves' : 'changes move'} to the initiator`}</small>
                   </span>
                 </button>
               ))}
@@ -74,7 +74,7 @@ export function TestDialog({ scope }: { scope: InitiatorId }) {
                 onClick={() => {
                   const name = t.variants.find((v) => v.id === keep)?.name;
                   endTest(keep === 'a' ? null : keep);
-                  say(keep === 'a' ? 'Test ended. Everyone gets the original once you publish.' : `Test ended. ${name} is now the entry point. Publish to make it live.`);
+                  say(keep === 'a' ? 'Test ended. Everyone gets the original once you publish.' : `Test ended. ${name} is now what this initiator shows. Publish to make it live.`);
                 }}
               >
                 End test
@@ -115,7 +115,7 @@ export function TestDialog({ scope }: { scope: InitiatorId }) {
                     <i className={`vdot is-v${i}`} />
                     <input className="i" value={v.name} onChange={(e) => rename(v.id, e.target.value)} aria-label="Version name" />
                     {v.id === 'a' ? (
-                      <span className="vnow" title="What this entry point opens today">
+                      <span className="vnow" title="What this initiator opens today">
                         {LAYOUT_NAMES[now]}
                       </span>
                     ) : (

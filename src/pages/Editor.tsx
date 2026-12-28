@@ -25,7 +25,7 @@ const panelForStep = (step: string, cur: Panel, viewer: Viewer, layout: Layout):
 };
 
 function sub(scope: Scope) {
-  if (scope === 'default') return 'Every entry point starts from these. A change here reaches every entry point that doesn’t override it.';
+  if (scope === 'default') return 'Every initiator starts from these. A change here reaches every initiator that doesn’t override it.';
   if (scope === 'profile') return 'Plans and discounts on Manage Membership.';
   return initiator(scope)!.where;
 }
@@ -35,9 +35,9 @@ function TitleSwitch() {
   const go = useStore((s) => s.go);
   return (
     <h1 tabIndex={-1} id="page-title">
-    <label className="title-switch" title="Switch to another place">
+    <label className="title-switch" title="Switch to another initiator">
       <span>{scope === 'default' ? 'Default settings' : scopeName(scope)}</span>
-      <select value={scope} onChange={(e) => go('editor', e.target.value as Scope)} aria-label="Switch to another place">
+      <select value={scope} onChange={(e) => go('editor', e.target.value as Scope)} aria-label="Switch to another initiator">
         <option value="default">Default settings</option>
         {INITIATORS.map((i) => (
           <option key={i.id} value={i.id}>
