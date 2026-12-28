@@ -980,30 +980,53 @@ code {
 .pl-name {
   flex: 1;
   min-width: 0;
-  display: inline-flex;
-  align-items: center;
-  gap: 8px;
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+  padding: 8px 0;
   font-size: 14px;
+  line-height: 20px;
   font-weight: 600;
   color: var(--ink);
+}
+.pl-name b {
+  font-weight: 600;
+}
+.pl-name b .dot {
+  display: inline-block;
+  margin-right: 8px;
+  vertical-align: 2px;
+}
+.pl-name small {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 12px;
+  line-height: 16px;
+  font-weight: 400;
+  color: var(--soft);
+}
+.pl-tag {
+  flex-shrink: 0;
+  width: 10px;
+  height: 6px;
+  border-radius: 1.5px;
+  background: #a3a3a3;
+}
+.pl-tag.is-red {
+  background: #c23331;
+}
+.pl-tag.is-inverse {
+  background: #0a0909;
 }
 .pl-row.is-rest .pl-name,
 .pl-row.is-rest .pl-price {
   color: var(--soft);
 }
-.pl-name .dw-badge {
-  font-size: 10px;
-  line-height: 12px;
-}
 .pl-price {
   font-size: 14px;
   color: var(--ink-2);
   white-space: nowrap;
-}
-.pl-price small {
-  margin-right: 8px;
-  font-size: 12px;
-  color: var(--soft);
 }
 .pl-chev {
   color: #b8b8b8;

@@ -15,10 +15,24 @@ function useV() {
   return { d, scope, v: t && variant && variant !== 'a' ? variant : null };
 }
 
+// what's on the card besides the name and the price, in a few words. The full text is in the preview and one click away
+const BADGE_NAMES = { none: '', default: 'Grey badge', red: 'Red badge', inverse: 'Black badge' };
+function extras(pv: ReturnType<typeof planView>) {
+  const badge = pv.badge.style !== 'none' && !!pv.badge.text;
+  const offer = hasOffer(pv.discount) ? offerName(pv.discount!) : '';
+  const both = badge && !!offer && pv.discountBadge;
+  return {
+    color: badge ? pv.badge.style : null,
+    text: [both ? '2 badges' : badge ? BADGE_NAMES[pv.badge.style] : '', offer].filter(Boolean).join(' · '),
+    full: [badge && pv.badge.text, pv.discountBadge && offer.toUpperCase()].filter(Boolean).join(', ') || undefined,
+  };
+}
+
 function PlanRow({ id, i, drag, onOpen, rest, onRemove }: { id: PlanId; i?: number; drag?: Record<string, unknown>; onOpen: () => void; rest?: () => void; onRemove?: () => void }) {
   const { d, scope, v } = useV();
   const pv = planView(d, scope, id, v);
   const n = changedKeys(d, scope, v).filter((k) => k.startsWith(`plan.${id}.`)).length;
+  const x = extras(pv);
   return (
     <div className={cx('pl-row', rest && 'is-rest')} {...drag}>
       {i !== undefined && (
@@ -28,12 +42,18 @@ function PlanRow({ id, i, drag, onOpen, rest, onRemove }: { id: PlanId; i?: numb
       )}
       <button type="button" className="pl-main" onClick={onOpen}>
         <span className="pl-name">
-          {n > 0 && <i className={cx('dot', v && 'is-variant')} />}
-          {pv.title}
-          {pv.badge.style !== 'none' && pv.badge.text && !rest && <em className={`dw-badge is-${pv.badge.style}`}>{pv.badge.text}</em>}
+          <b>
+            {n > 0 && <i className={cx('dot', v && 'is-variant')} />}
+            {pv.title}
+          </b>
+          {x.text && (
+            <small title={x.full}>
+              {x.color && <i className={`pl-tag is-${x.color}`} />}
+              {x.text}
+            </small>
+          )}
         </span>
         <span className="pl-price">
-          {pv.discount && pv.discount.pct > 0 && <small>{offerName(pv.discount)}</small>}
           {pv.p.big}
           {pv.p.per}
         </span>
