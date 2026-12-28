@@ -1,0 +1,103 @@
+import { useEffect, type RefObject } from 'react';
+import { PLANS, type PlanId, type Scope } from '../data';
+import { get, same, type Draft, type Viewer } from '../store';
+import { planView } from './resolve';
+
+// Which setting each line of text in the preview comes from. The editor uses it to open a field on click,
+// and the history uses it to tint what changed.
+const norm = (t: string) => t.replace(/\s+/g, ' ').trim();
+const esc = (t: string) => t.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+export type Spot = { key: string; re: RegExp; plan?: PlanId };
+
+// every piece of copy that can show in the preview, as a pattern ({discount} and friends match anything)
+export function spotsFor(d: Draft, scope: Scope, v: string | null, viewer: Viewer): Spot[] {
+  const out: Spot[] = [];
+  const add = (key: string, text: string, planId?: PlanId) => {
+    const t = norm(text);
+    if (t.length < 2) return;
+    const body = t
+      .split(/\{\w+\}/)
+      .map(esc)
+      .join('.+?');
+    out.push({ key, re: new RegExp(`^${body}$`, 'i'), plan: planId });
+  };
+  const keys = new Set([...Object.keys(d.defaults), ...Object.keys(d.overrides[scope] ?? {})]);
+  for (const k of keys) {
+    if (k.startsWith('plan.') || k.startsWith('rollout.') || k === 'paywall.layout') continue;
+    const val = get(d, scope, k, v);
+    if (typeof val === 'string') add(k, val);
+  }
+  for (const { id } of PLANS) {
+    const p = planView(d, scope, id, v);
+    add(`plan.${id}.title`, p.title, id);
+    if (p.desc) add(`plan.${id}.desc`, p.desc, id);
+    if (p.cta) add(`plan.${id}.cta`, p.cta, id);
+  }
+  // members see the upgrade title when there is one
+  if (viewer === 'member') out.sort((a, b) => Number(b.key === 'paywall.upgradeTitle') - Number(a.key === 'paywall.upgradeTitle'));
+  return out;
+}
+
+const TEXT = 'h1, h2, h3, h4, p, span, strong, b, em, small, li, div, label';
+// the innermost element that holds a text
+function lines(stage: HTMLElement, sel: string, each: (el: HTMLElement, text: string) => void) {
+  stage.querySelectorAll<HTMLElement>(sel).forEach((el) => {
+    const t = norm(el.textContent ?? '');
+    if (!t || t.length > 300) return;
+    if ([...el.children].some((c) => norm(c.textContent ?? '') === t)) return;
+    each(el, t);
+  });
+}
+
+// text inside a button or link stays a button: clicking it moves through the flow
+export function editableText(stage: HTMLElement, spots: Spot[]) {
+  stage.querySelectorAll('[data-edit]').forEach((el) => el.removeAttribute('data-edit'));
+  lines(stage, TEXT, (el, t) => {
+    if (el.closest('button, a, input, select, textarea')) return;
+    const hit = spots.find((s) => s.re.test(t));
+    if (hit) el.setAttribute('data-edit', hit.key);
+  });
+}
+
+// what's different on a place between two versions, counting what it gets from Default
+export function diffKeys(a: Draft, b: Draft, scope: Scope, va: string | null, vb: string | null): Set<string> {
+  const keys = new Set([...Object.keys(a.defaults), ...Object.keys(b.defaults), ...Object.keys(a.overrides[scope] ?? {}), ...Object.keys(b.overrides[scope] ?? {})]);
+  return new Set([...keys].filter((k) => !same(get(a, scope, k, va), get(b, scope, k, vb))));
+}
+
+// a soft tint behind what changed: the text itself, or the whole plan when it's the price, the badge or the discount
+export function tintChanges(stage: HTMLElement, spots: Spot[], keys: Set<string>, plans: PlanId[], offers: string[]) {
+  stage.querySelectorAll('[data-changed]').forEach((el) => el.removeAttribute('data-changed'));
+  const mark = (sel: string, key: string) => stage.querySelectorAll(sel).forEach((el) => el.setAttribute('data-changed', key));
+  for (const k of keys) {
+    const m = k.match(/^plan\.(\w+)\.(badge|discount|discountBadge|display|actual)$/);
+    if (m) mark(`[data-plan="${m[1]}"]`, `plan.${m[1]}`);
+  }
+  plans.forEach((id) => mark(`[data-plan="${id}"]`, `plan.${id}`));
+  offers.forEach((id) => mark(`[data-offer="${id}"]`, `offer.${id}`));
+  if (keys.has('checkout.methods')) mark('[data-hl="checkout.methods"]', 'checkout.methods');
+  const mine = spots.filter((s) => keys.has(s.key));
+  lines(stage, `${TEXT}, button`, (el, t) => {
+    const hit = mine.find((s) => s.re.test(t));
+    if (hit && !el.closest('[data-changed]')) el.setAttribute('data-changed', hit.key);
+  });
+}
+
+// run again every time the preview redraws, including its own clicks
+export function useRetag(area: RefObject<HTMLElement | null>, tag: (el: HTMLElement) => void) {
+  useEffect(() => {
+    const el = area.current;
+    if (!el) return;
+    let raf = 0;
+    tag(el);
+    const mo = new MutationObserver(() => {
+      cancelAnimationFrame(raf);
+      raf = requestAnimationFrame(() => tag(el));
+    });
+    mo.observe(el, { childList: true, subtree: true, characterData: true });
+    return () => {
+      mo.disconnect();
+      cancelAnimationFrame(raf);
+    };
+  });
+}

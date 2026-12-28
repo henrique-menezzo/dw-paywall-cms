@@ -11,7 +11,7 @@ import { PublishButton } from '../components/Publish';
 import { AB, INITIATORS, LAYOUT_NAMES, initiator, scopeName, type InitiatorId, type Layout, type Method, type Scope } from '../data';
 import { openField, showField } from '../focus';
 import { changedKeys, dayTime, getStr, ofEveryone, panelFor, panelsFor, scheduledIn, skipOnPaywall, stepForPanel, testFor, testReach, versionChanges, versionParts, useDraft, useStore, type Panel, type Viewer } from '../store';
-import { resolveCfg, stepsFor } from '../preview/resolve';
+import { resolveCfg, stepAt, stepsFor } from '../preview/resolve';
 
 const PANEL_NAMES: Record<Panel, string> = { offer: 'Offer card', paywall: 'Paywall', plans: 'Plans', checkout: 'Checkout', upgrade: 'Upgrade' };
 
@@ -20,6 +20,8 @@ const PANEL_NAMES: Record<Panel, string> = { offer: 'Offer card', paywall: 'Payw
 const panelForStep = (step: string, cur: Panel, viewer: Viewer, layout: Layout): Panel | null => {
   // with a saved card the checkout screen is fixed. Its plans and title come from the paywall
   if (viewer === 'saved' && step === 'Checkout') return layout === 'modal' ? 'paywall' : null;
+  // a member's pop-up has the paywall's plans and the upgrade's texts, so either tab fits
+  if (step === 'Confirm' && layout === 'modal') return cur === 'upgrade' ? cur : 'paywall';
   return step === 'Offer card' ? 'offer' : step === 'Paywall' ? 'paywall' : step === 'Profile' ? 'plans' : step === 'Checkout' ? 'checkout' : step === 'Success' ? (cur === 'upgrade' ? 'upgrade' : 'checkout') : 'upgrade';
 };
 
@@ -238,7 +240,7 @@ function PaywallTab() {
               {(v, set) => <Text value={v} set={set} />}
             </Field>
           )}
-          <Field k="paywall.upgradeTitle" label="Title for members upgrading" hint={membersOnly ? undefined : 'People who already pay see this one. Empty uses the title above.'}>
+          <Field k="paywall.upgradeTitle" label="Title for members upgrading" hint={membersOnly ? undefined : 'People who already pay see this one.'}>
             {(v, set) => <Text value={v} set={set} placeholder={membersOnly ? getStr(d, scope, 'paywall.title', variant) : 'Same as the title'} />}
           </Field>
           <Field k="paywall.cta" label="Button">
@@ -352,7 +354,7 @@ export function Editor() {
   useEffect(() => {
     if (lastViewer.current !== viewer) {
       lastViewer.current = viewer;
-      const i = steps.indexOf(stepForPanel(panel, viewer));
+      const i = stepAt(steps, stepForPanel(panel, viewer));
       if (i >= 0 && i !== pv.step) setPv({ step: i });
       return;
     }
@@ -368,7 +370,7 @@ export function Editor() {
       who = 'new';
       setPv({ viewer: 'new' });
     }
-    const i = (stepsFor(scope, cfg, who) as string[]).indexOf(stepForPanel(p, who));
+    const i = stepAt(stepsFor(scope, cfg, who), stepForPanel(p, who));
     setPv({ step: Math.max(0, i) });
   };
   const soon = scheduledIn(scheduled, scope);

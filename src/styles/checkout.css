@@ -1,0 +1,794 @@
+/* The checkout pop-up on dailywire.com (checkoutModal), with the sizes measured on the live site on Dec 28, 2026.
+   Colors are the site's own tokens: light on the root, dark under .is-dark. */
+.dw-cm {
+  --t: #0a0909;
+  --t2: #5c5c5c;
+  --bg: #fff;
+  --line: #d1d1d1;
+  --inv: #0a0909;
+  --inv-t: #fafafa;
+  --pick: #db3d3b;
+  --ok: #0c9a6b;
+  position: absolute;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  overflow: hidden;
+  background: var(--bg);
+  color: var(--t);
+}
+.pv-stage.is-dark .dw-cm {
+  --t: #fafafa;
+  --t2: #8f8f8f;
+  --bg: #151515;
+  --line: #292929;
+  --inv: #fafafa;
+  --inv-t: #0a0909;
+  --pick: #fafafa;
+  --ok: #34d399;
+}
+.dw-cm.is-d {
+  left: 50%;
+  top: 50%;
+  width: 587px;
+  max-height: 85%;
+  padding: 44px 0 40px;
+  border-radius: 8px;
+  translate: -50% -50%;
+  animation: dw-pop 0.32s cubic-bezier(0.2, 0.8, 0.2, 1) both;
+}
+.dw-cm.is-d.is-small {
+  width: 400px;
+}
+.dw-cm.is-m {
+  left: 0;
+  right: 0;
+  bottom: 0;
+  height: 90%;
+  padding-top: 40px;
+  animation: dw-up 0.32s cubic-bezier(0.2, 0.8, 0.2, 1) both;
+}
+
+/* top: the account on the plan screen, a title with a back arrow on the payment ones */
+.dw-cm-top {
+  position: absolute;
+  top: 0;
+  left: 0;
+  right: 0;
+  z-index: 1;
+  display: flex;
+  justify-content: center;
+  padding: 20px;
+  background: var(--bg);
+  border-bottom: 1px solid var(--line);
+}
+.dw-cm-top span {
+  max-width: 100%;
+  overflow: hidden;
+  font-size: 14px;
+  font-weight: 600;
+  line-height: 100%;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+.dw-cm-title {
+  align-self: stretch;
+  flex: none;
+  margin: -24px 0 16px;
+  padding: 0 48px;
+  font-size: 20px;
+  font-weight: 500;
+  line-height: 120%;
+  text-align: center;
+}
+.dw-cm.is-m .dw-cm-title {
+  margin-top: -20px;
+}
+.dw-cm-back,
+.dw-cm-x {
+  position: absolute;
+  z-index: 2;
+  display: grid;
+  place-items: center;
+  color: var(--t);
+}
+.dw-cm-back {
+  top: 12px;
+  left: 12px;
+  width: 32px;
+  height: 32px;
+}
+.dw-cm-x {
+  top: 16px;
+  right: 16px;
+  width: 24px;
+  height: 24px;
+}
+
+.dw-cm-scroll {
+  flex: auto;
+  min-height: 0;
+  align-self: stretch;
+  overflow-y: auto;
+  scrollbar-width: none;
+}
+.dw-cm-plans {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  padding: 24px 48px 16px;
+}
+.dw-cm.is-express .dw-cm-plans {
+  padding-bottom: 12px;
+}
+.dw-cm-settle {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  padding: 12px 48px 0;
+}
+.dw-cm.is-form .dw-cm-settle {
+  padding-top: 0;
+  padding-bottom: 16px;
+}
+.dw-cm.is-pay .dw-cm-settle,
+.dw-cm.is-done .dw-cm-settle {
+  padding-top: 0;
+  padding-inline: 53.5px;
+}
+.dw-cm.is-done .dw-cm-settle {
+  gap: 24px;
+}
+.dw-cm.is-small .dw-cm-settle {
+  padding-inline: 40px;
+}
+.dw-cm.is-m .dw-cm-plans,
+.dw-cm.is-m .dw-cm-settle {
+  padding-inline: 16px;
+}
+.dw-cm-logo {
+  width: 140px;
+  height: 22px;
+  margin-bottom: 20px;
+  display: flex;
+  align-items: center;
+}
+.dw-cm-head {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  margin-bottom: 48px;
+}
+.dw-cm.is-m .dw-cm-head {
+  margin-bottom: 24px;
+}
+.dw-cm-head h2 {
+  font-size: 24px;
+  font-weight: 500;
+  line-height: 120%;
+  text-align: center;
+  text-wrap: balance;
+}
+.dw-cm-head p {
+  color: var(--t2);
+  font-size: 14px;
+  line-height: 150%;
+  text-align: center;
+  text-wrap: balance;
+}
+
+/* plan tiles */
+.dw-tiles {
+  align-self: stretch;
+  display: flex;
+  gap: 16px;
+}
+.dw-cm.is-m .dw-tiles {
+  flex-direction: column;
+  gap: 24px;
+}
+.dw-tile {
+  --px: 24px;
+  position: relative;
+  flex: 1 1 0;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 4px;
+  padding: 24px var(--px);
+  border: 2px solid var(--line);
+  border-radius: 4px;
+  background: var(--bg);
+  text-align: center;
+}
+.dw-tile:disabled {
+  cursor: default;
+}
+.dw-tiles.is-compact .dw-tile {
+  --px: 12px;
+}
+.dw-cm.is-m .dw-tile {
+  --px: 24px;
+}
+.dw-tile.is-on {
+  border-color: var(--pick);
+}
+.dw-tiles.is-left .dw-tile,
+.dw-cm.is-m .dw-tile {
+  align-items: flex-start;
+  text-align: left;
+}
+.dw-tile-badges {
+  position: absolute;
+  top: 0;
+  left: 50%;
+  display: flex;
+  gap: 4px;
+  transform: translate(-50%, -50%);
+}
+.dw-tiles.is-left .dw-tile-badges,
+.dw-cm.is-m .dw-tile-badges {
+  left: calc(var(--px) - 4px);
+  transform: translateY(-50%);
+}
+.dw-tbadge {
+  padding: 6px 8px;
+  font-size: 10px;
+  font-style: normal;
+  font-weight: 600;
+  line-height: 1;
+  text-box: trim-both cap alphabetic;
+  text-transform: uppercase;
+  white-space: nowrap;
+}
+.dw-tbadge.is-brand {
+  background: #db3d3b;
+  color: #fafafa;
+}
+.dw-tbadge.is-inverse {
+  background: var(--inv);
+  color: var(--inv-t);
+}
+.dw-tbadge.is-neutral {
+  background: #ebebeb;
+  color: #0a0909;
+}
+.pv-stage.is-dark .dw-tbadge.is-neutral {
+  background: #292929;
+  color: #fafafa;
+}
+.dw-tile-title {
+  margin-bottom: 8px;
+  font-size: 12px;
+  font-weight: 600;
+  line-height: 100%;
+}
+.dw-tile-price {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  justify-content: center;
+}
+.dw-tiles.is-left .dw-tile-price,
+.dw-cm.is-m .dw-tile-price {
+  justify-content: flex-start;
+}
+.dw-tile-price s {
+  color: var(--t2);
+  font-size: 20px;
+  line-height: 120%;
+  text-box: trim-both cap alphabetic;
+}
+.dw-tile-price b {
+  font-size: 32px;
+  font-weight: 600;
+  line-height: 120%;
+  text-box: trim-both cap alphabetic;
+}
+.dw-tile-price small {
+  font-size: 12px;
+  line-height: 100%;
+  text-box: trim-both cap alphabetic;
+}
+.dw-tile-cap {
+  margin-top: 4px;
+  color: var(--t2);
+  font-size: 10px;
+  line-height: 100%;
+}
+.dw-tile-ben {
+  margin-top: 16px;
+  font-size: 12px;
+  line-height: 150%;
+}
+
+/* the card on file */
+.dw-methods {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+  padding: 24px 20px;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+}
+.dw-methods-h {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+}
+.dw-methods-h p {
+  font-size: 14px;
+  font-weight: 600;
+  line-height: 100%;
+}
+.pv-stage .dw-methods-h button,
+.pv-stage .dw-mrow button {
+  color: var(--t2);
+  font-size: 12px;
+  line-height: 100%;
+}
+.pv-stage .dw-mrow button {
+  text-decoration: underline;
+}
+.dw-mrow {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 24px 20px;
+  border: 1px solid var(--inv);
+  border-radius: 8px;
+}
+.dw-mrow-card {
+  min-width: 0;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 14px;
+  line-height: 20px;
+  white-space: nowrap;
+}
+.dw-mrow-card i {
+  font-style: normal;
+}
+/* the site drops the brand name on a phone */
+.dw-cm.is-m .dw-mrow-card i {
+  display: none;
+}
+.dw-mrow-side {
+  flex-shrink: 0;
+  display: flex;
+  align-items: center;
+  gap: 16px;
+}
+.dw-mradio {
+  width: 16px;
+  height: 16px;
+  display: grid;
+  place-items: center;
+  border: 1px solid var(--inv);
+  border-radius: 50%;
+}
+.dw-mradio::after {
+  content: '';
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: var(--inv);
+}
+.dw-prorate {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+.dw-prorate p {
+  display: flex;
+  justify-content: space-between;
+  gap: 16px;
+  color: var(--t2);
+  font-size: 12px;
+  line-height: 100%;
+}
+.dw-prorate .is-credit span:last-child {
+  color: var(--ok);
+}
+.dw-prorate .is-total {
+  color: var(--t);
+}
+.dw-prorate .is-total span:last-child {
+  font-weight: 600;
+}
+
+/* offer code and the terms */
+.dw-code-link {
+  align-self: flex-start;
+  color: var(--t2);
+  font-size: 12px;
+  line-height: 18px;
+  text-decoration: underline;
+}
+.dw-applied {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 7px 12px;
+  border: 1px solid var(--line);
+  border-radius: 4px;
+  font-size: 14px;
+  font-weight: 600;
+  line-height: 18px;
+}
+.dw-applied span {
+  display: flex;
+  flex-direction: column;
+}
+.dw-applied small {
+  color: var(--t2);
+  font-size: 11px;
+  font-weight: 400;
+  line-height: 14px;
+}
+.dw-applied em {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  color: var(--ok);
+  font-size: 13px;
+  font-style: normal;
+}
+.dw-legal {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding-bottom: 36px;
+}
+.dw-legal p {
+  color: var(--t2);
+  font-size: 12px;
+  line-height: 150%;
+  text-align: left;
+}
+.dw-legal b {
+  font-weight: 700;
+}
+.dw-legal u {
+  text-underline-position: from-font;
+}
+
+/* the plan being bought */
+.dw-pcard {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding: 12px 16px;
+  border: 1px solid var(--line);
+  border-radius: 4px;
+}
+.dw-pcard-t {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 12px;
+  line-height: 16px;
+}
+.dw-pcard-t b {
+  font-weight: 600;
+}
+.dw-pcard-t .dw-tbadge {
+  padding: 5px 8px;
+}
+.dw-pcard-p {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 6px;
+  font-size: 20px;
+  font-weight: 600;
+  line-height: 120%;
+}
+.dw-pcard-p s,
+.dw-pcard-p small,
+.dw-pcard-d {
+  color: var(--t2);
+}
+.dw-pcard-p small,
+.dw-pcard-d {
+  font-size: 14px;
+  font-weight: 400;
+  line-height: 150%;
+}
+
+/* Apple Pay and Google Pay: black in both themes, like the site */
+.dw-xpress {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+.dw-xpress-l {
+  color: var(--t2);
+  font-size: 12px;
+  line-height: 100%;
+}
+.dw-xpress .dw-or {
+  margin-top: 8px;
+}
+.dw-wallets {
+  display: grid;
+  grid-auto-flow: column;
+  grid-auto-columns: minmax(0, 1fr);
+  gap: 12px;
+}
+.pv-stage .dw-wallets button {
+  height: 44px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 5px;
+  border-radius: 8px;
+  background: #000;
+  color: #fff;
+  font-size: 14px;
+  font-weight: 500;
+  white-space: nowrap;
+}
+.dw-wallets b {
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+  font-size: 16px;
+  font-weight: 500;
+}
+.dw-wallets span + b {
+  font-size: 14px;
+}
+.dw-wallets i {
+  width: 1px;
+  height: 20px;
+  margin: 0 5px;
+  background: #757575;
+}
+.dw-wallets em {
+  display: grid;
+  place-items: center;
+  width: 31px;
+  height: 20px;
+  border: 1px solid #fff;
+  border-radius: 2px;
+}
+.dw-wallets-n {
+  font-weight: 600;
+}
+.dw-or {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  margin: 4px 0;
+  color: var(--t2);
+  font-size: 14px;
+  line-height: 100%;
+}
+.dw-or::before,
+.dw-or::after {
+  content: '';
+  flex: 1;
+  height: 1px;
+  background: var(--line);
+}
+.pv-stage .dw-withcard {
+  height: 48px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  border: 1px solid var(--line);
+  border-radius: 4px;
+  font-size: 16px;
+  font-weight: 600;
+}
+.dw-cardform {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 8px 12px;
+}
+.dw-fi {
+  height: 44px;
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  padding: 0 12px;
+  border: 1px solid var(--line);
+  border-radius: 4px;
+  color: var(--t2);
+  font-size: 14px;
+  font-weight: 600;
+}
+.dw-fi i {
+  font-style: normal;
+  font-weight: 400;
+}
+.dw-fi.is-wide {
+  grid-column: 1 / -1;
+}
+.dw-fi.is-filled {
+  justify-content: space-between;
+  color: var(--t);
+}
+.dw-warnline {
+  font-size: 14px;
+  color: #c23331;
+}
+.pv-stage.is-dark .dw-warnline {
+  color: #f87171;
+}
+
+/* paid + the one-time upgrade offer */
+.dw-ok {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 24px;
+}
+.dw-ok h2 {
+  font-size: 20px;
+  font-weight: 500;
+  line-height: 120%;
+  text-align: center;
+}
+/* the flag, cut from the wordmark */
+.dw-mark {
+  width: 65px;
+  height: 41px;
+  overflow: hidden;
+}
+.dw-mark img {
+  display: block;
+  max-width: none;
+}
+.dw-upsell {
+  display: flex;
+  flex-direction: column;
+  padding: 24px;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+}
+.dw-cm.is-m .dw-upsell {
+  padding: 24px 16px;
+}
+.dw-upsell-h {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 6px;
+  margin-bottom: 12px;
+  text-align: center;
+}
+.dw-upsell-h h3 {
+  max-width: 350px;
+  font-size: 20px;
+  font-weight: 500;
+  line-height: 150%;
+}
+.dw-upsell-h p {
+  color: var(--t2);
+  font-size: 12px;
+  line-height: 150%;
+}
+.dw-upsell .dw-tiles {
+  margin: 20px 0 32px;
+}
+.dw-upsell-p {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  margin-bottom: 24px;
+  padding-bottom: 24px;
+  border-bottom: 1px solid var(--line);
+}
+.dw-upsell-p p {
+  display: flex;
+  align-items: baseline;
+  gap: 4px;
+}
+.dw-upsell-p s {
+  color: var(--t2);
+  font-size: 24px;
+}
+.dw-upsell-p b {
+  font-size: 56px;
+  font-weight: 600;
+  line-height: 120%;
+}
+.dw-upsell-p small {
+  font-size: 16px;
+}
+.dw-upsell-p span {
+  color: var(--t2);
+  font-size: 12px;
+  line-height: 100%;
+}
+.dw-cm.is-done .dw-legal {
+  padding-bottom: 16px;
+}
+
+/* bottom: the button stays put while the rest scrolls */
+.dw-cm-bottom {
+  position: relative;
+  z-index: 1;
+  flex-shrink: 0;
+  align-self: stretch;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 16px 48px 0;
+  background: var(--bg);
+  border-top: 1px solid var(--line);
+  box-shadow: 0 -2px 6px rgba(0, 0, 0, 0.06);
+}
+.dw-cm.is-plan .dw-cm-bottom,
+.dw-cm.is-done .dw-cm-bottom {
+  gap: 16px;
+}
+.dw-cm.is-pay .dw-cm-bottom,
+.dw-cm.is-done .dw-cm-bottom {
+  padding-inline: 53.5px;
+}
+.dw-cm.is-done .dw-cm-bottom {
+  padding-top: 8px;
+  border-top: 0;
+  box-shadow: none;
+}
+.dw-cm.is-small .dw-cm-bottom {
+  padding: 24px 40px 0;
+}
+.dw-cm.is-m .dw-cm-bottom {
+  padding-inline: 16px;
+  padding-bottom: 24px;
+}
+.pv-stage .dw-cm-cta {
+  min-height: 46px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  padding: 14px 32px;
+  border-radius: 4px;
+  background: var(--inv);
+  color: var(--inv-t);
+  font-size: 14px;
+  font-weight: 600;
+  line-height: 18px;
+  letter-spacing: 0.025em;
+  text-transform: uppercase;
+}
+.pv-stage .dw-cm-cta.is-done {
+  background: #0c9a6b;
+  color: #fff;
+}
+.pv-stage .dw-cm-cta:disabled {
+  cursor: default;
+}
+.dw-cm-cta .dw-spin {
+  border-color: color-mix(in srgb, currentColor 35%, transparent);
+  border-top-color: currentColor;
+}
+.pv-stage .dw-cm-link {
+  align-self: center;
+  color: var(--t2);
+  font-size: 16px;
+  line-height: 100%;
+  text-decoration: underline;
+  text-underline-position: from-font;
+}
+.dw-secure {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 4px;
+  color: var(--t2);
+  font-size: 12px;
+  line-height: 18px;
+}
+.dw-secure svg {
+  color: var(--ok);
+}

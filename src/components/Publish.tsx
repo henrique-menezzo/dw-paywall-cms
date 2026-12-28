@@ -1,5 +1,5 @@
 import { useEffect } from 'react';
-import { faLock, faXmark } from '@fortawesome/free-solid-svg-icons';
+import { faClockRotateLeft, faLock, faXmark } from '@fortawesome/free-solid-svg-icons';
 import { Fa } from './Icon';
 import { cx, Seg, useCanEdit, useModal } from './Setting';
 import { plural } from './Overrides';
@@ -11,39 +11,40 @@ export function useChanges() {
   return changes({ ...d, published });
 }
 
+// next to the title on every page: the history, and the changes waiting to go live
 export function PublishButton() {
   const n = useChanges().length;
   const d = useDraft();
   const open = useStore((s) => s.setPublishOpen);
+  const openHistory = useStore((s) => s.openHistory);
   const canEdit = useCanEdit();
   const soon = useStore((s) => s.scheduled).length;
   const errs = issues(d).filter((i) => i.level === 'error').length;
-  if (!canEdit)
-    return (
-      <p className="ro">
-        <b>
-          <Fa icon={faLock} size={11} /> View only
-        </b>
-        Ask an admin for access to make changes.
-      </p>
-    );
-  if (!n)
-    return (
-      <button type="button" className="pub is-done" onClick={() => open(true)}>
-        {soon ? `${soon} scheduled` : 'All changes are live'}
-      </button>
-    );
   return (
     <div className="pub-wrap">
-      {soon > 0 && (
-        <button type="button" className="pub is-done" onClick={() => open(true)}>
+      {!canEdit && (
+        <p className="ro">
+          <b>
+            <Fa icon={faLock} size={11} /> View only
+          </b>
+          <span>Ask an admin for access to make changes.</span>
+        </p>
+      )}
+      {canEdit && !n && !soon && <p className="pub-live">All changes are live</p>}
+      {canEdit && errs > 0 && <span className="pub-err">{errs} to fix</span>}
+      {canEdit && soon > 0 && (
+        <button type="button" className="pub" onClick={() => open(true)}>
           {soon} scheduled
         </button>
       )}
-      {errs > 0 && <span className="pub-err">{errs} to fix</span>}
-      <button type="button" className="btn is-dark" onClick={() => open(true)}>
-        Publish {n} {n === 1 ? 'change' : 'changes'}
+      <button type="button" className="pub" onClick={() => openHistory()}>
+        <Fa icon={faClockRotateLeft} size={13} /> History
       </button>
+      {canEdit && n > 0 && (
+        <button type="button" className="btn is-dark" onClick={() => open(true)}>
+          Publish {plural(n, 'change')}
+        </button>
+      )}
     </div>
   );
 }
@@ -147,7 +148,7 @@ export function PublishDrawer() {
   const publish = useStore((s) => s.publish);
   const discard = useStore((s) => s.discard);
   const go = useStore((s) => s.go);
-  const history = useStore((s) => s.history);
+  const openHistory = useStore((s) => s.openHistory);
   const scheduled = useStore((s) => s.scheduled);
   const schedule = useStore((s) => s.schedule);
   const when = useStore((s) => s.when);
@@ -161,7 +162,7 @@ export function PublishDrawer() {
       <div className="dr-dim" onClick={close} />
       <aside className="dr-sheet">
         <header className="dr-head">
-          <h3 id="dr-t">{list.length && canEdit ? 'Publish' : scheduled.length ? 'Scheduled' : 'History'}</h3>
+          <h3 id="dr-t">{!list.length && scheduled.length ? 'Scheduled' : 'Publish'}</h3>
           <button type="button" className="icon-btn" onClick={close} aria-label="Close">
             <Fa icon={faXmark} size={18} />
           </button>
@@ -182,6 +183,12 @@ export function PublishDrawer() {
               {i.text}
             </button>
           ))}
+          {!list.length && !scheduled.length && <p className="dr-note">All changes are live.</p>}
+          {list.length > 0 && (
+            <button type="button" className="link dr-see" onClick={() => openHistory('draft')}>
+              See before and after
+            </button>
+          )}
           <Changes list={list} />
           {scheduled.length > 0 && (
             <section className="dr-group">
@@ -191,19 +198,6 @@ export function PublishDrawer() {
               ))}
             </section>
           )}
-          <section className="dr-history">
-            <h4>Published before</h4>
-            {history.map((h, i) => (
-              <p key={i}>
-                {h.at}
-                <span>
-                  {h.by}
-                  {h.count ? `, ${plural(h.count, 'change')}` : ''}
-                  {h.note ? `, ${h.note}` : ''}
-                </span>
-              </p>
-            ))}
-          </section>
         </div>
         {list.length > 0 && canEdit && (
           <footer className="dr-foot">

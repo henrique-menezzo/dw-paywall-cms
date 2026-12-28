@@ -15,6 +15,7 @@ import {
   fieldSection,
   initiator,
   plan,
+  profileAllows,
   scopeName,
   type Discount,
   type InitiatorId,
@@ -49,6 +50,48 @@ const seedDraft = (): Draft => ({
   tests: AB ? clone(SEED_TESTS) : [],
   offers: clone(SEED_OFFERS),
 });
+
+// ---------- history ----------
+// Every publish keeps a full copy, so any of them can be compared with what's live and brought back.
+export type Release = { id: string; at: string; by: string; note?: string; snap: Draft };
+
+// the versions before the one that's live, built backwards from it
+function seedHistory(live: Draft): Release[] {
+  const from = (d: Draft, fn: (x: Draft) => void) => {
+    const x = clone(d);
+    fn(x);
+    return x;
+  };
+  const sale = from(live, (x) => {
+    x.defaults['paywall.title'] = 'Black Friday: 52% Off';
+    for (const id of ['insider_plus', 'all_access']) {
+      x.defaults[`plan.${id}.discount`] = { code: 'bf', pct: 52 };
+      x.defaults[`plan.${id}.discountBadge`] = true;
+    }
+    x.overrides.homepage['paywall.title'] = 'Our Biggest Sale of the Year';
+  });
+  // before the pop-up, every entry point opened the drawer
+  const saleInDrawer = from(sale, (x) => {
+    x.defaults['paywall.layout'] = 'drawer';
+    for (const sc in x.overrides) {
+      delete x.overrides[sc]['paywall.layout'];
+      delete x.overrides[sc]['rollout.traffic'];
+    }
+    x.tests = [];
+  });
+  const first = from(saleInDrawer, (x) => {
+    delete x.overrides.homepage['paywall.title'];
+    for (const k of Object.keys(x.defaults)) if (/title$|discount(Badge)?$/.test(k)) x.defaults[k] = clone(live.defaults[k]);
+  });
+  return [
+    { id: 'dec3', at: PUBLISHED_AT, by: 'Aaron Lensch', note: 'End of Black Friday', snap: clone(live) },
+    { id: 'dec1', at: 'Dec 1, 2026 at 9:00 AM', by: 'Aaron Lensch', note: 'Pop-up turned on', snap: sale },
+    { id: 'nov24', at: 'Nov 24, 2026 at 10:02 AM', by: 'Aaron Lensch', note: 'Black Friday', snap: saleInDrawer },
+    { id: 'nov20', at: 'Nov 20, 2026 at 5:47 PM', by: 'Moved from Firebase', snap: first },
+  ];
+}
+// "Dec 1" is enough to tell versions apart in a sentence
+export const shortDate = (at: string) => at.replace(/, \d{4} at .*$/, '');
 
 // The link that skips the offer: members see it on the drawer, everyone else after they subscribe.
 // The pop-up and the article drawer only have the X, so there it's edited with the offer.
@@ -156,6 +199,27 @@ function applyPatch(d: Draft, patch: Patch, side: 'from' | 'to', only?: 'from' |
   }
   return next;
 }
+// the part of a patch that belongs to one place, with its test and its offer cards
+function partOf(patch: Patch, scope: Scope, a: Draft, b: Draft): Patch {
+  const tests = [...a.tests, ...b.tests].filter((t) => t.scope === scope).map((t) => `test:${t.id}`);
+  return Object.fromEntries(Object.entries(patch).filter(([k]) => k.startsWith(`${scope}|`) || tests.includes(k) || (scope === 'manageMembershipOffer' && k.startsWith('offer:'))));
+}
+// One place looks the way it did, with everything else as it is now. What it got from Default back then
+// comes along as an override wherever Default says something else today.
+function placeBack(d: Draft, old: Draft, scope: Scope): Draft {
+  const next = applyPatch(d, partOf(patchBetween(d, old), scope, d, old), 'to');
+  if (scope === 'default') return next;
+  const own: Values = {};
+  for (const k of new Set([...Object.keys(old.defaults), ...Object.keys(old.overrides[scope] ?? {})])) {
+    if (scope === 'profile' && !profileAllows(k)) continue;
+    const was = get(old, scope, k);
+    if (was !== undefined && !same(was, d.defaults[k])) own[k] = clone(was);
+  }
+  next.overrides[scope] = own;
+  return next;
+}
+let ids = 0;
+const newId = () => `r${Date.now().toString(36)}${ids++}`;
 const pad = (n: number) => String(n).padStart(2, '0');
 // what a date and time field takes
 export const toField = (t: number) => {
@@ -189,7 +253,8 @@ type State = Draft & {
   published: Draft;
   publishedAt: string;
   publishedBy: string;
-  history: { at: string; by: string; count: number; note?: string }[];
+  history: Release[]; // newest first, so the first one is what's live
+  historyOpen: string | null; // the version being looked at. 'draft' = your changes, not published yet
   route: Route;
   scope: Scope;
   tab: Tab;
@@ -234,6 +299,9 @@ type State = Draft & {
   setPublishOpen: (on: boolean) => void;
   setTestOpen: (on: boolean) => void;
   publish: () => void;
+  openHistory: (id?: string) => void;
+  closeHistory: () => void;
+  restore: (id: string, only?: Scope) => void;
   discard: () => void;
   setCanEdit: (on: boolean) => void;
   setWhen: (w: Partial<When>) => void;
@@ -306,11 +374,8 @@ export const useStore = create<State>((set, getS) => {
     published: clone(start),
     publishedAt: PUBLISHED_AT,
     publishedBy: 'Aaron Lensch',
-    history: [
-      { at: PUBLISHED_AT, by: 'Aaron Lensch', count: 4 },
-      { at: 'Nov 24, 2026 at 10:02 AM', by: 'Aaron Lensch', count: 1 },
-      { at: 'Nov 20, 2026 at 5:47 PM', by: 'Migrated from Firebase', count: 0 },
-    ],
+    history: seedHistory(start),
+    historyOpen: params.get('history'),
     route: h.route,
     scope: h.scope,
     tab: (params.get('tab') as Tab) ?? 'entry',
@@ -484,15 +549,35 @@ export const useStore = create<State>((set, getS) => {
         const at = nowStamp();
         const tests = s.tests.map((t) => (t.status === 'live' && !t.started ? { ...t, started: today() } : t));
         const d = { ...draftOf(s), tests };
+        // the same as an older version: say so in the list
+        const twin = s.history.slice(1).find((x) => !changes({ ...d, published: x.snap }).length);
         return {
           tests,
           published: clone(d),
           publishedAt: at,
           publishedBy: ME,
-          history: [{ at, by: ME, count }, ...s.history],
+          history: [{ id: newId(), at, by: ME, note: twin && `Back to ${shortDate(twin.at)}`, snap: clone(d) }, ...s.history],
           publishOpen: false,
           when: defaultWhen(),
           toast: `Published ${count} ${count === 1 ? 'change' : 'changes'}. Live on the web in about a minute.`,
+        };
+      }),
+    openHistory: (id) => set((s) => ({ historyOpen: id ?? s.history[1]?.id ?? 'draft', publishOpen: false })),
+    closeHistory: () => set({ historyOpen: null }),
+    // the old values come back as changes to publish. Nothing goes live here
+    restore: (id, only) =>
+      set((s) => {
+        const x = s.history.find((y) => y.id === id);
+        if (!x || !s.canEdit) return {};
+        const d = draftOf(s);
+        const back = only ? placeBack(d, x.snap, only) : clone(x.snap);
+        return {
+          ...back,
+          undo: clone(d),
+          historyOpen: null,
+          variant: null,
+          openPlan: null,
+          toast: `${only ? `${scopeName(only)} is` : 'Everything is'} back to ${shortDate(x.at)}. Publish to make it live.`,
         };
       }),
     discard: () => set((s) => ({ ...clone(s.published), undo: clone(draftOf(s)), publishOpen: false, variant: null, toast: 'Changes discarded.' })),
@@ -530,7 +615,8 @@ export const useStore = create<State>((set, getS) => {
         const scheduled = s.scheduled.filter((y) => y.id !== id);
         if (!x.running) return { scheduled, undo: { ...clone(draftOf(s)), scheduled: s.scheduled }, toast: 'Schedule canceled.' };
         // already live: ending it now brings the earlier values back
-        return { ...applyPatch(draftOf(s), x.patch, 'from', 'to'), published: applyPatch(s.published, x.patch, 'from', 'to'), scheduled, history: [{ at: nowStamp(), by: ME, count: 0, note: 'ended a schedule early' }, ...s.history], undo: null, toast: 'Ended. The earlier values are back.' };
+        const published = applyPatch(s.published, x.patch, 'from', 'to');
+        return { ...applyPatch(draftOf(s), x.patch, 'from', 'to'), published, scheduled, history: [{ id: newId(), at: nowStamp(), by: ME, note: 'Schedule ended early', snap: clone(published) }, ...s.history], undo: null, toast: 'Ended. The earlier values are back.' };
       }),
     runSchedule: () =>
       set((s) => {
@@ -547,7 +633,7 @@ export const useStore = create<State>((set, getS) => {
           published = applyPatch(published, x.patch, side, was);
           draft = applyPatch(draft, x.patch, side, was);
           scheduled = x.running || !x.until ? scheduled.filter((y) => y.id !== x.id) : scheduled.map((y) => (y.id === x.id ? { ...y, running: true } : y));
-          history = [{ at: nowStamp(), by: x.by, count: x.list.length, note: x.running ? 'schedule ended, earlier values are back' : 'scheduled' }, ...history];
+          history = [{ id: newId(), at: nowStamp(), by: x.by, note: x.running ? 'Schedule ended' : 'Scheduled', snap: clone(published) }, ...history];
         }
         return { ...draft, published, scheduled, history, publishedAt: nowStamp(), undo: null, toast: due[0].running ? 'A schedule ended. The earlier values are back.' : 'Scheduled changes are live.' };
       }),
@@ -578,14 +664,17 @@ useStore.subscribe((s) => {
     if (s.openPlan) q.set('plan', s.openPlan);
     if (s.pv.viewer !== 'new') q.set('viewer', s.pv.viewer);
     if (s.pv.viewer === 'member') q.set('cur', s.pv.cur);
-    if (s.pv.device !== 'mobile') q.set('device', s.pv.device);
-    if (s.pv.theme === 'dark') q.set('theme', 'dark');
     if (s.pv.step) q.set('step', String(s.pv.step));
     if (s.pv.full) q.set('full', '1');
     if (s.pv.compare) q.set('compare', '1');
     if (s.testOpen) q.set('test', '1');
   }
+  if (s.route === 'editor' || s.historyOpen) {
+    if (s.pv.device !== 'mobile') q.set('device', s.pv.device);
+    if (s.pv.theme === 'dark') q.set('theme', 'dark');
+  }
   if (s.publishOpen) q.set('publish', '1');
+  if (s.historyOpen) q.set('history', s.historyOpen);
   if (!s.canEdit) q.set('access', 'view');
   const next = (q.toString() ? '?' + q : '') + location.hash;
   if (next !== location.search + location.hash) history.replaceState(null, '', location.pathname + next);
@@ -603,7 +692,8 @@ export const useDraft = (): Draft => {
 export const currentDraft = (): Draft => draftOf(useStore.getState());
 
 // ---------- publishing ----------
-export type Change = { scope: Scope | 'tests' | 'offers'; where: string; label: string; before: string; after: string };
+// place = where to look at it. key = the setting, when it's one
+export type Change = { scope: Scope | 'tests' | 'offers'; place: Scope; key?: string; where: string; label: string; before: string; after: string };
 
 export function show(v: Value | undefined, key?: string): string {
   if (key === 'rollout.traffic') return `${v}%`;
@@ -627,7 +717,7 @@ export function show(v: Value | undefined, key?: string): string {
 export function changes(s: Draft & { published: Draft }): Change[] {
   const out: Change[] = [];
   const p = s.published;
-  for (const k of Object.keys(s.defaults)) if (!same(s.defaults[k], p.defaults[k])) out.push({ scope: 'default', where: 'Default', label: fieldLabel(k), before: show(p.defaults[k], k), after: show(s.defaults[k], k) });
+  for (const k of Object.keys(s.defaults)) if (!same(s.defaults[k], p.defaults[k])) out.push({ scope: 'default', place: 'default', key: k, where: 'Default', label: fieldLabel(k), before: show(p.defaults[k], k), after: show(s.defaults[k], k) });
   for (const sc of Object.keys(s.overrides)) {
     const a = s.overrides[sc] ?? {};
     const b = p.overrides[sc] ?? {};
@@ -635,6 +725,8 @@ export function changes(s: Draft & { published: Draft }): Change[] {
       if (same(a[k], b[k])) continue;
       out.push({
         scope: sc as Scope,
+        place: sc as Scope,
+        key: k,
         where: scopeName(sc as Scope),
         label: fieldLabel(k),
         before: k in b ? show(b[k], k) : `${show(p.defaults[k], k)} (Default)`,
@@ -645,19 +737,19 @@ export function changes(s: Draft & { published: Draft }): Change[] {
   for (const t of s.tests) {
     const old = p.tests.find((x) => x.id === t.id);
     const where = `${scopeName(t.scope)} test`;
-    if (!old) out.push({ scope: 'tests', where, label: t.name, before: 'No test', after: t.status === 'live' ? 'Starts' : 'Draft' });
+    if (!old) out.push({ scope: 'tests', place: t.scope, where, label: t.name, before: 'No test', after: t.status === 'live' ? 'Starts' : 'Draft' });
     else if (!same(old, t)) {
-      if (old.status !== t.status) out.push({ scope: 'tests', where, label: t.name, before: cap(old.status), after: t.status === 'ended' ? 'Ends' : t.status === 'live' ? 'Starts' : 'Draft' });
-      if (!same(old.variants, t.variants)) out.push({ scope: 'tests', where, label: 'Versions and split', before: old.variants.map((v) => `${v.name} ${v.split}%`).join(' · '), after: t.variants.map((v) => `${v.name} ${v.split}%`).join(' · ') });
+      if (old.status !== t.status) out.push({ scope: 'tests', place: t.scope, where, label: t.name, before: cap(old.status), after: t.status === 'ended' ? 'Ends' : t.status === 'live' ? 'Starts' : 'Draft' });
+      if (!same(old.variants, t.variants)) out.push({ scope: 'tests', place: t.scope, where, label: 'Versions and split', before: old.variants.map((v) => `${v.name} ${v.split}%`).join(' · '), after: t.variants.map((v) => `${v.name} ${v.split}%`).join(' · ') });
     }
   }
-  for (const t of p.tests) if (!s.tests.find((x) => x.id === t.id)) out.push({ scope: 'tests', where: `${scopeName(t.scope)} test`, label: t.name, before: cap(t.status), after: 'Deleted' });
+  for (const t of p.tests) if (!s.tests.find((x) => x.id === t.id)) out.push({ scope: 'tests', place: t.scope, where: `${scopeName(t.scope)} test`, label: t.name, before: cap(t.status), after: 'Deleted' });
   for (const o of s.offers) {
     const old = p.offers.find((x) => x.id === o.id);
-    if (!old) out.push({ scope: 'offers', where: 'Manage Membership', label: 'Offer card', before: 'None', after: o.headline || 'New card' });
-    else if (!same(old, o)) out.push({ scope: 'offers', where: 'Manage Membership', label: `Offer card “${o.headline || old.headline}”`, before: 'Saved', after: 'Edited' });
+    if (!old) out.push({ scope: 'offers', place: 'manageMembershipOffer', where: 'Manage Membership', label: 'Offer card', before: 'None', after: o.headline || 'New card' });
+    else if (!same(old, o)) out.push({ scope: 'offers', place: 'manageMembershipOffer', where: 'Manage Membership', label: `Offer card “${o.headline || old.headline}”`, before: 'Saved', after: 'Edited' });
   }
-  for (const o of p.offers) if (!s.offers.find((x) => x.id === o.id)) out.push({ scope: 'offers', where: 'Manage Membership', label: `Offer card “${o.headline}”`, before: 'Saved', after: 'Deleted' });
+  for (const o of p.offers) if (!s.offers.find((x) => x.id === o.id)) out.push({ scope: 'offers', place: 'manageMembershipOffer', where: 'Manage Membership', label: `Offer card “${o.headline}”`, before: 'Saved', after: 'Deleted' });
   return out;
 }
 const PLAN_IDS = ['reader', 'insider', 'insider_plus', 'all_access', 'lifetime'];

@@ -150,7 +150,8 @@ export const DEFAULTS: Values = {
   'paywall.layout': 'modal',
   'rollout.traffic': 100,
   'paywall.title': 'Choose Your Plan',
-  'paywall.upgradeTitle': '',
+  // what the site shows members when nothing else is set
+  'paywall.upgradeTitle': 'Upgrade to All Access and watch exclusive content.',
   'paywall.subtitle': 'Cancel anytime.',
   'paywall.cta': 'CONTINUE TO PAYMENT',
   'plans.list': ['insider', 'insider_plus', 'all_access'],
@@ -162,7 +163,7 @@ export const DEFAULTS: Values = {
   ...planDefaults('lifetime', { title: 'Lifetime Membership', desc: 'Enjoy lifetime access to every All Access benefit, with no renewal fees.', cta: 'JOIN FOR LIFE' }),
   'checkout.dismiss': 'Maybe Later',
   'checkout.freeMember': 'Continue as a free member',
-  'checkout.express': 'EXPRESS CHECKOUT',
+  'checkout.express': 'Express Checkout',
   'checkout.success': 'Welcome to The Daily Wire',
   'checkout.methods': ['card', 'apple', 'google'],
   'upgrade.offerHeading': 'Last chance: Upgrade for {discount}',

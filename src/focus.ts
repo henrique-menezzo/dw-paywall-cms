@@ -1,12 +1,9 @@
-import type { PlanId } from './data';
-import { currentDraft, panelFor, panelsFor, skipOnPaywall, stepForPanel, useStore, type Panel, type Viewer } from './store';
-import { resolveCfg, stepsFor, visiblePlans } from './preview/resolve';
+import type { PlanId, Scope } from './data';
+import { currentDraft, panelFor, panelsFor, skipOnPaywall, stepForPanel, useStore, type Draft, type Panel, type Viewer } from './store';
+import { resolveCfg, stepAt, stepsFor, visiblePlans, type Cfg } from './preview/resolve';
 
 // who sees this setting, and on which screen. Empty = whatever is on already works
-function whereItShows(k: string, viewer: Viewer): { viewer?: Viewer; step?: string } {
-  const st = useStore.getState();
-  const d = currentDraft();
-  const { scope, variant } = st;
+export function whereItShows(k: string, viewer: Viewer, d: Draft, scope: Scope, variant: string | null = null): { viewer?: Viewer; step?: string } {
   const buyer: Viewer = viewer === 'saved' ? 'saved' : 'new';
   if (k === 'paywall.upgradeTitle') return { viewer: 'member', step: 'Paywall' };
   if (k === 'paywall.title') {
@@ -23,6 +20,12 @@ function whereItShows(k: string, viewer: Viewer): { viewer?: Viewer; step?: stri
   return {};
 }
 
+// a member with nothing above their plan would show an empty screen
+export function memberOn(cfg: Cfg, cur: PlanId): PlanId {
+  if (visiblePlans(cfg, 'member', cur).length) return cur;
+  return (['insider', 'reader', 'insider_plus', 'all_access'] as PlanId[]).find((p) => visiblePlans(cfg, 'member', p).length) ?? cur;
+}
+
 // the preview follows the field you're in: a text only members see switches it to Member
 export function showField(k: string) {
   const st = useStore.getState();
@@ -32,14 +35,12 @@ export function showField(k: string) {
   const cfg = resolveCfg(d, scope, variant);
   const fixed = scope === 'manageMembershipOffer';
   const cur0: Viewer = fixed ? 'member' : pv.viewer;
-  const want = whereItShows(k, cur0);
+  const want = whereItShows(k, cur0, d, scope, variant);
   const viewer = fixed ? 'member' : (want.viewer ?? cur0);
   const steps = stepsFor(scope, cfg, viewer) as string[];
-  let step = want.step ? steps.indexOf(want.step) : pv.step;
-  if (step < 0) step = Math.max(0, want.step === 'Paywall' ? 0 : steps.indexOf(stepForPanel(st.panel, viewer)));
-  // a member with nothing above their plan would show an empty screen
-  const seen = viewer === 'member' && !visiblePlans(cfg, 'member', pv.cur).length;
-  const cur = seen ? ((['insider', 'reader', 'insider_plus', 'all_access'] as PlanId[]).find((p) => visiblePlans(cfg, 'member', p).length) ?? pv.cur) : pv.cur;
+  let step = want.step ? stepAt(steps, want.step) : pv.step;
+  if (step < 0) step = Math.max(0, stepAt(steps, stepForPanel(st.panel, viewer)));
+  const cur = viewer === 'member' ? memberOn(cfg, pv.cur) : pv.cur;
   if (viewer !== pv.viewer || step !== pv.step || cur !== pv.cur) st.setPv({ viewer, step, cur });
 }
 

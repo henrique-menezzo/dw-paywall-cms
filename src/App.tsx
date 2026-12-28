@@ -1,6 +1,7 @@
 import { Shell } from './components/Shell';
 import { Compare, FullPreview } from './components/PreviewPanel';
 import { PublishDrawer, Toast } from './components/Publish';
+import { History } from './components/History';
 import { Hub } from './pages/Hub';
 import { Overview } from './pages/Overview';
 import { Editor } from './pages/Editor';
@@ -13,6 +14,7 @@ export function App() {
   const full = useStore((s) => s.pv.full);
   const compare = useStore((s) => s.pv.compare);
   const publishOpen = useStore((s) => s.publishOpen);
+  const historyOpen = useStore((s) => s.historyOpen);
   const testOpen = useStore((s) => s.testOpen);
   const scope = useStore((s) => s.scope);
   return (
@@ -21,6 +23,7 @@ export function App() {
       {AB && route === 'editor' && compare ? <Compare /> : route === 'editor' && full ? <FullPreview /> : null}
       {AB && route === 'editor' && testOpen && scope !== 'default' && scope !== 'profile' && <TestDialog scope={scope as InitiatorId} />}
       {publishOpen && <PublishDrawer />}
+      {historyOpen && route !== 'hub' && <History id={historyOpen} />}
       <Toast />
     </>
   );
