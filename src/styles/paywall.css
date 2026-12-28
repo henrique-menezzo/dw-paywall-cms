@@ -2504,6 +2504,17 @@ button.hs-v:hover {
   flex: 1;
   aspect-ratio: auto;
 }
+/* plans and payment is a tall screen, so side by side is where it's bigger */
+@media (min-width: 1200px) {
+  .pv-area .hs-cols.is-desktop.is-tall {
+    grid-template: minmax(0, 1fr) / repeat(2, minmax(0, 1fr));
+  }
+  .pv-area .hs-cols.is-desktop.is-tall .hs-col > header {
+    flex-direction: column;
+    align-items: center;
+    gap: 0;
+  }
+}
 .pv-one {
   height: 18px;
   font-size: 13px;

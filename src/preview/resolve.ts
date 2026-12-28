@@ -85,15 +85,16 @@ export const opensOn = (cfg: Cfg, shown: PlanView[]): PlanId | undefined => show
 // what a member on `cur` sees: only plans above theirs, and only the ones this entry point includes
 export const visiblePlans = (cfg: Cfg, viewer: Viewer, cur: PlanId) => (viewer !== 'member' ? cfg.plans : cfg.plans.filter((p) => plan(p.id).rank > plan(cur).rank));
 
-export type StepName = 'Offer card' | 'Profile' | 'Paywall' | 'Checkout' | 'Success' | 'Upgrade' | 'Confirm' | 'Done';
+export type StepName = 'Offer card' | 'Profile' | 'Paywall' | 'Checkout' | 'Add card' | 'Success' | 'Upgrade' | 'Confirm' | 'Done';
 // Paying always happens in the pop-up. The drawer only changes the first screen.
-// In the pop-up, anyone with a card on file (every member has one) gets plans and payment on one screen.
+// In the pop-up, anyone with a card on file (every member has one) gets plans and payment on one screen,
+// and another card is added on the screen after it.
 export function stepsFor(scope: Scope, cfg: Cfg, viewer: Viewer): StepName[] {
   if (scope === 'profile') return ['Profile'];
   const first: StepName[] = cfg.layout === 'modal' ? [] : ['Paywall'];
-  if (scope === 'manageMembershipOffer') return ['Offer card', ...first, 'Confirm', 'Done'];
-  if (viewer === 'member') return [...first, 'Confirm', 'Done'];
-  if (viewer === 'saved') return [...first, 'Checkout', 'Success', 'Upgrade'];
+  if (scope === 'manageMembershipOffer') return ['Offer card', ...first, 'Confirm', 'Add card', 'Done'];
+  if (viewer === 'member') return [...first, 'Confirm', 'Add card', 'Done'];
+  if (viewer === 'saved') return [...first, 'Checkout', 'Add card', 'Success', 'Upgrade'];
   return ['Paywall', 'Checkout', 'Success', 'Upgrade'];
 }
 // where a screen is in the flow. With no paywall of its own, it's the screen that has the plans

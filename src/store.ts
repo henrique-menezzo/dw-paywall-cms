@@ -11,6 +11,7 @@ import {
   SEED_TESTS,
   SEED_TEST_OVERRIDES,
   checkCode,
+  offerName,
   fieldLabel,
   fieldSection,
   initiator,
@@ -62,7 +63,11 @@ function seedHistory(live: Draft): Release[] {
     fn(x);
     return x;
   };
-  const sale = from(live, (x) => {
+  // the Christmas sale only touched movies
+  const before = from(live, (x) => {
+    x.overrides.movie = { 'checkout.dismiss': x.overrides.movie['checkout.dismiss'] };
+  });
+  const sale = from(before, (x) => {
     x.defaults['paywall.title'] = 'Black Friday: 52% Off';
     for (const id of ['insider_plus', 'all_access']) {
       x.defaults[`plan.${id}.discount`] = { code: 'bf', pct: 52 };
@@ -84,7 +89,8 @@ function seedHistory(live: Draft): Release[] {
     for (const k of Object.keys(x.defaults)) if (/title$|discount(Badge)?$/.test(k)) x.defaults[k] = clone(live.defaults[k]);
   });
   return [
-    { id: 'dec3', at: PUBLISHED_AT, by: 'Aaron Lensch', note: 'End of Black Friday', snap: clone(live) },
+    { id: 'dec18', at: PUBLISHED_AT, by: 'Aaron Lensch', note: 'Christmas sale on movies', snap: clone(live) },
+    { id: 'dec3', at: 'Dec 3, 2026 at 2:14 PM', by: 'Aaron Lensch', note: 'End of Black Friday', snap: before },
     { id: 'dec1', at: 'Dec 1, 2026 at 9:00 AM', by: 'Aaron Lensch', note: 'Pop-up turned on', snap: sale },
     { id: 'nov24', at: 'Nov 24, 2026 at 10:02 AM', by: 'Aaron Lensch', note: 'Black Friday', snap: saleInDrawer },
     { id: 'nov20', at: 'Nov 20, 2026 at 5:47 PM', by: 'Moved from Firebase', snap: first },
@@ -712,7 +718,7 @@ export function show(v: Value | undefined, key?: string): string {
   }
   if (Array.isArray(v)) return v.map((x) => (['card', 'apple', 'google'].includes(x) ? { card: 'Card', apple: 'Apple Pay', google: 'Google Pay' }[x as 'card'] : plan(x as PlanId)?.name ?? x)).join(', ') || 'None';
   if ('style' in v) return v.style === 'none' ? 'No badge' : `${v.text} (${{ default: 'grey', red: 'red', inverse: 'black' }[v.style]})`;
-  if ('code' in v) return v.code ? `${v.code} · ${v.pct}% off` : 'No code';
+  if ('code' in v) return v.code ? `${v.code} · ${offerName(v)}` : 'No code';
   return JSON.stringify(v);
 }
 

@@ -1,6 +1,6 @@
 import { createContext, useContext, useEffect, useId, useRef, useState, type ReactNode, type SyntheticEvent } from 'react';
-import { checkCode, discountFor, initiator, plan, RECURLY, type Badge, type BadgeStyle, type Discount, type Display, type Method, type PlanId, type Value } from '../data';
-import { fmt, money, price } from '../price';
+import { checkCode, discountFor, initiator, offerName, plan, RECURLY, type Badge, type BadgeStyle, type Discount, type Display, type Method, type PlanId, type Value } from '../data';
+import { fmt, money, money2, price } from '../price';
 import { get, overriddenIn, parentValue, show, source, testFor, useDraft, useStore } from '../store';
 import { openField, seeChange, showField } from '../focus';
 
@@ -333,7 +333,7 @@ export function DiscountCtl({ value, set, id, actual = null, display = 'whole' }
             .filter(([, x]) => x.plans.includes(id))
             .map(([k, x]) => (
               <option key={k} value={k}>
-                {x.pct}% off
+                {offerName(x)}
               </option>
             ))}
         </datalist>
@@ -347,7 +347,7 @@ export function DiscountCtl({ value, set, id, actual = null, display = 'whole' }
         (pending ? (
           <p className="check is-wait">Checking Recurly…</p>
         ) : ok ? (
-          <p className="check is-ok">✓ {value.pct}% off in Recurly</p>
+          <p className="check is-ok">✓ {offerName(value)} in Recurly</p>
         ) : c?.state === 'plan' ? (
           <p className="check is-bad">
             This code doesn’t apply to {plan(id).name} in Recurly. It works on {r.plans.map((x) => plan(x).name).join(', ')}.
@@ -357,8 +357,9 @@ export function DiscountCtl({ value, set, id, actual = null, display = 'whole' }
         ))}
       {ok && !pending && (
         <p className="f-hint">
-          Shows <s>{pr.was}</s> <b>{pr.big}{pr.per}</b>
-          {plan(id).cadence === 'year' && <>, {money(pr.first)} the first year</>}
+          Shows {pr.was && <s>{pr.was}</s>} <b>{pr.big}{pr.per}</b>
+          {value.intro && <>, then {money2(value.intro.then)} a year</>}
+          {!value.intro && plan(id).cadence === 'year' && <>, {money(pr.first)} the first year</>}
           {plan(id).cadence === 'month' && <>, {money(pr.first)} the first month</>}
         </p>
       )}

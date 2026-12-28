@@ -15,8 +15,8 @@ function Discounts({ d, scope }: { d: Draft; scope: Scope }) {
   return (
     <span className="ov-discs">
       {list.map((x) => (
-        <span key={x.code + x.pct} className={cx('ov-disc', x.bad && 'is-bad')} title={x.plans.join(', ')}>
-          {x.code} · {x.pct}%
+        <span key={x.code + x.name} className={cx('ov-disc', x.bad && 'is-bad')} title={x.plans.join(', ')}>
+          {x.code} · {x.name.replace(' off', '')}
         </span>
       ))}
     </span>

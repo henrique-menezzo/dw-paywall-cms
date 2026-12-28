@@ -29,6 +29,10 @@ export type Price = {
 export function price({ id, actual, display, discount }: PriceInput): Price {
   const p = plan(id);
   const full = actual ?? p.price;
+  if (discount?.intro) {
+    const { price: first, months, then } = discount.intro;
+    return { big: money2(first), per: '', billed: `First ${months} months for ${money2(first)}, then ${money2(then)}/yr.`, first, full };
+  }
   const off = discount && discount.pct > 0 ? discount.pct : undefined;
   const first = off ? Math.round(full * (1 - off / 100) * 100) / 100 : full;
   if (p.cadence === 'once') {

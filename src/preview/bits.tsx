@@ -4,7 +4,7 @@ import type { Theme } from '../store';
 export const B = import.meta.env.BASE_URL + 'img/';
 export const cx = (...a: (string | false | null | undefined)[]) => a.filter(Boolean).join(' ');
 
-export function I({ n, s = 20 }: { n: 'x' | 'check' | 'check-circle' | 'lock' | 'shield' | 'chev' | 'menu' | 'apple' | 'google' | 'search' | 'play' | 'back' | 'card'; s?: number }) {
+export function I({ n, s = 20 }: { n: 'x' | 'check' | 'check-circle' | 'lock' | 'shield' | 'chev' | 'menu' | 'apple' | 'google' | 'search' | 'play' | 'back' | 'card' | 'download' | 'film' | 'bookmark' | 'share'; s?: number }) {
   const p = { width: s, height: s, viewBox: '0 0 24 24', fill: 'none', stroke: 'currentColor', strokeWidth: 1.8, strokeLinecap: 'round' as const, strokeLinejoin: 'round' as const, 'aria-hidden': true };
   if (n === 'x') return <svg {...p}><path d="M6 6l12 12M18 6L6 18" /></svg>;
   if (n === 'check') return <svg {...p} strokeWidth={2.4}><path d="M5 12.5l4.5 4.5L19 7.5" /></svg>;
@@ -13,6 +13,10 @@ export function I({ n, s = 20 }: { n: 'x' | 'check' | 'check-circle' | 'lock' | 
   if (n === 'shield') return <svg {...p}><path d="M12 3l8 3v6c0 4.5-3.4 8.3-8 9-4.6-.7-8-4.5-8-9V6z" /><path d="M8.5 12l2.5 2.5 4.5-5" /></svg>;
   if (n === 'back') return <svg {...p} viewBox="0 0 20 20" strokeWidth={1.5}><path d="M12 4L6 10L12 16" /></svg>;
   if (n === 'card') return <svg {...p}><rect x="3" y="5" width="18" height="14" rx="2" /><path d="M3 10h18" /></svg>;
+  if (n === 'download') return <svg {...p}><path d="M12 3v12M7 10.5l5 5 5-5M3 20.5h18" /></svg>;
+  if (n === 'film') return <svg {...p}><rect x="3" y="3" width="18" height="18" rx="1.5" /><path d="M8 3v18M16 3v18M3 9h5M3 15h5M16 9h5M16 15h5M8 12h8" /></svg>;
+  if (n === 'bookmark') return <svg {...p}><path d="M6 3h12v18l-6-5-6 5z" /></svg>;
+  if (n === 'share') return <svg {...p}><path d="M12 15V3M8 6.5L12 3l4 3.5M7 10H4.5v11h15V10H17" /></svg>;
   if (n === 'chev') return <svg {...p}><path d="M6 9l6 6 6-6" /></svg>;
   if (n === 'menu') return <svg {...p}><path d="M4 7h16M4 12h16M4 17h16" /></svg>;
   if (n === 'search') return <svg {...p}><circle cx="11" cy="11" r="7" /><path d="M20 20l-3.5-3.5" /></svg>;

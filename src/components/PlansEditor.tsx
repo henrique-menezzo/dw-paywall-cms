@@ -1,7 +1,7 @@
 import { useState, type DragEvent, type ReactNode } from 'react';
 import { faArrowLeft, faChevronDown, faChevronRight, faGripVertical, faLock, faXmark } from '@fortawesome/free-solid-svg-icons';
 import { Fa } from './Icon';
-import { PLANS, plan, type Badge, type Discount, type Display, type PlanId } from '../data';
+import { PLANS, hasOffer, offerName, plan, type Badge, type Discount, type Display, type PlanId } from '../data';
 import { changedKeys, testFor, useDraft, useStore } from '../store';
 import { planView } from '../preview/resolve';
 import { money } from '../price';
@@ -33,7 +33,7 @@ function PlanRow({ id, i, drag, onOpen, rest, onRemove }: { id: PlanId; i?: numb
           {pv.badge.style !== 'none' && pv.badge.text && !rest && <em className={`dw-badge is-${pv.badge.style}`}>{pv.badge.text}</em>}
         </span>
         <span className="pl-price">
-          {pv.discount && pv.discount.pct > 0 && <small>{pv.discount.pct}% off</small>}
+          {pv.discount && pv.discount.pct > 0 && <small>{offerName(pv.discount)}</small>}
           {pv.p.big}
           {pv.p.per}
         </span>
@@ -181,9 +181,9 @@ function PlanDetail({ id, onBack }: { id: PlanId; onBack: () => void }) {
       <Field k={k('discount')} label="Discount">
         {(val, set) => <DiscountCtl value={val as Discount} set={set} id={id} actual={pv.actual} display={pv.display} />}
       </Field>
-      {pv.discount && pv.discount.pct > 0 && (
+      {hasOffer(pv.discount) && (
         <Field k={k('discountBadge')} label="Discount badge">
-          {(val, set) => <Toggle on={!!val} set={set} label={`Show “${pv.discount!.pct}% OFF” on the card`} />}
+          {(val, set) => <Toggle on={!!val} set={set} label={`Show “${offerName(pv.discount!).toUpperCase()}” on the card`} />}
         </Field>
       )}
       {!profile && (

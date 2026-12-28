@@ -1,10 +1,10 @@
 import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
-import { plan, type OfferCard, type PlanId, type Scope } from '../data';
+import { offerName, plan, type OfferCard, type PlanId, type Scope } from '../data';
 import { credit, money, money2 } from '../price';
 import type { Device, Theme, Viewer } from '../store';
 import { behindFor, fill, opensOn, stepsFor, visiblePlans, type Cfg, type PlanView } from './resolve';
 import { B, I, Logo, ThemeCtx, cx } from './bits';
-import { DoneStep, ExpressStep, PayStep, PlanStep } from './Checkout';
+import { DoneStep, ExpressStep, MethodForm, PayStep, PlanStep } from './Checkout';
 
 // What people see on the web. The checkout pop-up is in Checkout.tsx. Here: the page behind it, the old drawer
 // (Figma "[GRWT] Drawer paywall"), the article drawer, and Manage Membership.
@@ -24,19 +24,23 @@ function Page({ kind, device, member, children, gate }: { kind: string; device: 
   ) : (
     <header className="dw-dhead">
       <nav>
-        <b>News</b>
+        <span>News</span>
         <span>Shows &amp; Movies</span>
         <span>All Access</span>
-        <span>Shop</span>
-        <span>Kids</span>
-        <span>DWTV</span>
+        <span>
+          Shop <I n="chev" s={14} />
+        </span>
       </nav>
-      <Logo dark={false} h={16} />
+      <Logo dark={false} w={142} />
       <div className="dw-dhead-r">
         <span>
-          <I n="search" s={16} /> Search
+          <I n="download" s={17} /> Download App
         </span>
-        {member ? <span className="dw-ava">S</span> : <span className="dw-signup">SIGN UP</span>}
+        <span>
+          <I n="search" s={17} /> Search
+        </span>
+        {member && <span className="dw-ava">DW</span>}
+        <span className="dw-signup">{member ? 'UPGRADE' : 'SIGN UP'}</span>
       </div>
     </header>
   );
@@ -66,6 +70,32 @@ function Page({ kind, device, member, children, gate }: { kind: string; device: 
         </div>
       </div>
     );
+  else if (kind === 'movie')
+    body = (
+      <div className="dw-film" style={{ backgroundImage: `url(${B}rhf-hero.webp)` }}>
+        <div className="dw-film-in">
+          <p>A Daily Wire Original Film</p>
+          <img src={`${B}rhf-title.webp`} alt="Run Hide Fight: Infidels" />
+          <p>
+            2hr 12min <i>•</i> TV-MA
+          </p>
+          <div className="dw-film-do">
+            <b>
+              <I n="lock" s={18} /> Get Access
+            </b>
+            <span>
+              <I n="film" s={20} /> Trailer
+            </span>
+            <span>
+              <I n="bookmark" s={20} /> Save
+            </span>
+            <span>
+              <I n="share" s={20} /> Share
+            </span>
+          </div>
+        </div>
+      </div>
+    );
   else
     body = (
       <div className="dw-watch">
@@ -74,13 +104,21 @@ function Page({ kind, device, member, children, gate }: { kind: string; device: 
             <I n="play" s={m ? 22 : 28} />
           </span>
         </div>
-        <h2>{kind === 'movie' ? 'Am I Racist?' : kind === 'show' ? 'The Ben Shapiro Show · Mailbag' : 'Ep. 1989 · The Ben Shapiro Show'}</h2>
+        <h2>{kind === 'show' ? 'The Ben Shapiro Show · Mailbag' : 'Ep. 1989 · The Ben Shapiro Show'}</h2>
         <p>{kind === 'show' ? 'Send Ben your question and he may answer it on the show.' : 'Jun 21, 2024 · Members only'}</p>
       </div>
     );
 
   return (
     <div className={cx('dw-page', `is-${kind}`, m ? 'is-m' : 'is-d')}>
+      {kind === 'movie' && !m && (
+        <div className="dw-sale">
+          <img src={`${B}sale.webp`} alt="Christmas Sale, 40% off" />
+          <b>
+            Join Now <i>→</i>
+          </b>
+        </div>
+      )}
       {head}
       {kind === 'account' ? children : body}
       {gate && kind === 'article' && (
@@ -107,7 +145,7 @@ function Page({ kind, device, member, children, gate }: { kind: string; device: 
 function Badges({ v, center }: { v: PlanView; center?: boolean }) {
   const out: ReactNode[] = [];
   if (v.badge.style !== 'none' && v.badge.text) out.push(<em key="b" className={`dw-badge is-${v.badge.style}`}>{v.badge.text}</em>);
-  if (v.discountBadge && v.discount) out.push(<em key="d" className="dw-badge is-inverse">{v.discount.pct}% OFF</em>);
+  if (v.discountBadge && v.discount) out.push(<em key="d" className="dw-badge is-inverse">{offerName(v.discount).toUpperCase()}</em>);
   if (!out.length) return null;
   return <span className={cx('dw-badges', center && 'is-center')}>{out}</span>;
 }
@@ -196,7 +234,7 @@ function Sheet({ device, title, sub, plans, chosen, onPick, cta, onCta, onClose,
                   {((v.badge.style !== 'none' && v.badge.text) || (v.discountBadge && v.discount)) && (
                     <span className="dw-sbadges">
                       {v.badge.style !== 'none' && v.badge.text && <em className={cx('dw-sbadge', v.badge.style === 'red' && 'is-red')}>{v.badge.text}</em>}
-                      {v.discountBadge && v.discount && <em className="dw-sbadge">{v.discount.pct}% OFF</em>}
+                      {v.discountBadge && v.discount && <em className="dw-sbadge">{offerName(v.discount).toUpperCase()}</em>}
                     </span>
                   )}
                   <strong>{v.title}</strong>
@@ -262,6 +300,15 @@ export function Flow({ cfg, scope, viewer, cur, device, step, onStep, offers, of
   useEffect(() => setClosed(false), [step, scope]);
   const [up, setUp] = useState<'idle' | 'busy' | 'done'>('idle');
   useEffect(() => setUp(name === 'Done' ? 'done' : 'idle'), [name, step]);
+  // the card form: opened to add one, or to edit the one on file
+  const [form, setForm] = useState<'add' | 'edit'>('add');
+  useEffect(() => {
+    if (name !== 'Add card') setForm('add');
+  }, [name]);
+  const openForm = (kind: 'add' | 'edit') => {
+    onStep(steps.indexOf('Add card'));
+    setForm(kind);
+  };
   const timers = useRef<number[]>([]);
   useEffect(() => () => timers.current.forEach(clearTimeout), []);
   const runUpgrade = (after?: () => void) => {
@@ -436,14 +483,29 @@ export function Flow({ cfg, scope, viewer, cur, device, step, onStep, offers, of
   // the X closes the pop-up. From a later screen it goes back to where the flow starts
   const close = () => (step === 0 ? setClosed(true) : onStep(0));
 
+  // charging the card takes a moment, then the welcome screen
+  const pay = () => {
+    setUp('busy');
+    timers.current.push(window.setTimeout(() => onStep(steps.indexOf('Success')), 1400));
+  };
+
+  // ---- another card: the arrow and Save both go back to the plans
+  if (name === 'Add card')
+    return (
+      <Page kind={member ? behind : pageBehind} device={device} member gate={member ? undefined : gate}>
+        {member && behind === 'account' && <div className="dw-acct-ghost" />}
+        <MethodForm device={device} kind={form} onBack={() => onStep(step - 1)} onClose={close} />
+      </Page>
+    );
+
   // ---- 2. paying: on the plans screen with a card on file, on its own screen without one
   if (name === 'Checkout')
     return (
       <Page kind={pageBehind} device={device} member={!anon} gate={gate}>
         {saved ? (
-          <ExpressStep device={device} title={cfg.title} sub={cfg.subtitle} plans={shown} chosen={chosen} onPick={setPick} onCta={() => onStep(step + 1)} onClose={close} />
+          <ExpressStep device={device} title={cfg.title} sub={cfg.subtitle} plans={shown} chosen={chosen} onPick={setPick} state={up} onCta={pay} onMethod={openForm} onClose={close} />
         ) : (
-          <PayStep device={device} v={chosen} methods={cfg.methods} express={cfg.express} onBack={() => onStep(step - 1)} onClose={close} onPay={() => onStep(step + 1)} />
+          <PayStep device={device} v={chosen} methods={cfg.methods} express={cfg.express} onBack={() => onStep(step - 1)} onClose={close} onPay={pay} state={up} />
         )}
       </Page>
     );
@@ -487,6 +549,7 @@ export function Flow({ cfg, scope, viewer, cur, device, step, onStep, offers, of
         busy={cfg.up.upgrading}
         done={cfg.up.success}
         onCta={() => runUpgrade(() => onStep(steps.indexOf('Done')))}
+        onMethod={openForm}
         lines={[
           [fill(cfg.up.offerLabel, words), money2(chosen.p.first)],
           [fill(cfg.up.credit, words), '-' + money2(cr), 'credit'],
@@ -500,8 +563,32 @@ export function Flow({ cfg, scope, viewer, cur, device, step, onStep, offers, of
 // ---------- the stage: the page at its real size, scaled to the box ----------
 export function Stage({ device, theme = 'light', children, fit = 'width', max }: { device: Device; theme?: Theme; children: ReactNode; fit?: 'width' | 'contain'; max?: number }) {
   const box = useRef<HTMLDivElement>(null);
+  const page = useRef<HTMLDivElement>(null);
   const [k, setK] = useState(0.4);
-  const { w, h } = STAGE[device];
+  const [tall, setTall] = useState(0);
+  const { w } = STAGE[device];
+  const h = Math.max(STAGE[device].h, tall);
+  // Plans and payment on one screen is long, so the page grows until nothing is cut. On a phone it grows until the
+  // card shows and the terms scroll, or it would be too small to read. Adding a card keeps the size it had
+  useEffect(() => {
+    const el = page.current;
+    if (!el) return;
+    const measure = () => {
+      const cm = el.querySelector<HTMLElement>('.dw-cm.is-express');
+      const sc = cm?.querySelector<HTMLElement>('.dw-cm-scroll');
+      if (!cm || !sc) return el.querySelector('.dw-cm.is-form') ? undefined : setTall(0);
+      const card = device === 'mobile' && sc.querySelector<HTMLElement>('.dw-methods');
+      let inside = card ? card.offsetHeight + 48 : 0;
+      if (card) for (let n: HTMLElement | null = card; n && n !== sc && sc.contains(n); n = n.offsetParent as HTMLElement | null) inside += n.offsetTop;
+      else inside = [...sc.children].reduce((n, c) => n + (c as HTMLElement).offsetHeight, 0);
+      setTall(Math.ceil((cm.offsetHeight - sc.clientHeight + inside) / (device === 'mobile' ? 0.9 : 0.85)) + 2);
+    };
+    measure();
+    document.fonts.ready.then(measure);
+    const mo = new MutationObserver(measure);
+    mo.observe(el, { childList: true, subtree: true, characterData: true });
+    return () => mo.disconnect();
+  }, [device]);
   useEffect(() => {
     const el = box.current;
     if (!el) return;
@@ -520,7 +607,7 @@ export function Stage({ device, theme = 'light', children, fit = 'width', max }:
   return (
     <div className={cx('pv-box', `is-${device}`, fit === 'contain' && 'is-contain')} ref={box} style={fit === 'width' ? { height: h * k } : undefined}>
       <div className="pv-scaler" style={{ width: w * k, height: h * k }}>
-        <div className={cx('pv-stage', theme === 'dark' && 'is-dark')} style={style}>
+        <div className={cx('pv-stage', theme === 'dark' && 'is-dark')} style={style} ref={page}>
           <ThemeCtx.Provider value={theme}>{children}</ThemeCtx.Provider>
         </div>
       </div>

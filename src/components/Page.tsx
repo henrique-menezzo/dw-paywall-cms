@@ -1,6 +1,6 @@
 import { faAngleRight, faArrowLeft } from '@fortawesome/free-solid-svg-icons';
 import { Fa } from './Icon';
-import { checkCode, type Discount, type PlanId, type Scope } from '../data';
+import { checkCode, hasOffer, offerName, type Discount, type PlanId, type Scope } from '../data';
 import { get, getPlans, getStr, useStore, type Draft } from '../store';
 
 export function Crumbs({ here }: { here?: string }) {
@@ -31,13 +31,14 @@ export function Crumbs({ here }: { here?: string }) {
 
 // the discounts on a scope, one entry per code and %
 export function liveDiscounts(d: Draft, scope: Scope, v: string | null = null) {
-  const out = new Map<string, { code: string; pct: number; plans: string[]; bad: boolean }>();
+  const out = new Map<string, { code: string; name: string; plans: string[]; bad: boolean }>();
   for (const id of getPlans(d, scope, v) as PlanId[]) {
     const disc = get(d, scope, `plan.${id}.discount`, v) as Discount;
-    if (!disc || !disc.pct) continue;
-    const key = `${disc.code}·${disc.pct}`;
+    if (!hasOffer(disc)) continue;
+    const name = offerName(disc);
+    const key = `${disc.code}·${name}`;
     const c = checkCode(disc, id);
-    const row = out.get(key) ?? { code: disc.code, pct: disc.pct, plans: [], bad: false };
+    const row = out.get(key) ?? { code: disc.code, name, plans: [], bad: false };
     row.plans.push(getStr(d, scope, `plan.${id}.title`, v));
     row.bad ||= !!c && c.state !== 'ok';
     out.set(key, row);

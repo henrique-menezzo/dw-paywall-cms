@@ -27,7 +27,11 @@ export const MEMBER_PLANS: PlanId[] = ['reader', 'insider', 'insider_plus', 'all
 
 export type BadgeStyle = 'none' | 'default' | 'red' | 'inverse';
 export type Badge = { style: BadgeStyle; text: string };
-export type Discount = { code: string; pct: number } | null;
+// a % off, or a set price for the first months (then = what the card says it costs after)
+export type Intro = { price: number; months: number; then: number };
+export type Discount = { code: string; pct: number; intro?: Intro } | null;
+export const hasOffer = (x: Discount): x is NonNullable<Discount> => !!x && (x.pct > 0 || !!x.intro);
+export const offerName = (x: { pct: number; intro?: Intro }) => (x.intro ? `${x.intro.months} months for $${x.intro.price}` : `${x.pct}% off`);
 export type Display = 'whole' | 'charm' | 'decimal';
 export type Method = 'card' | 'apple' | 'google';
 export type Value = string | number | boolean | string[] | Badge | Discount | null;
@@ -184,7 +188,17 @@ export const SEED_OVERRIDES: Partial<Record<Scope, Values>> = {
     'plans.list': ['all_access'],
     'paywall.title': 'Get unlimited access to everything Daily Wire',
   },
-  movie: { 'checkout.dismiss': 'Continue to Watch' },
+  // what dailywire.com shows on a movie today (Dec 28, 2026)
+  movie: {
+    'checkout.dismiss': 'Continue to Watch',
+    'paywall.title': 'Your Membership, Your Deal',
+    'plans.list': ['insider_plus', 'all_access'],
+    'plan.insider_plus.title': 'America 250 Plan',
+    'plan.insider_plus.badge': { style: 'red', text: '3 MONTHS FOR $17.76' },
+    'plan.insider_plus.discount': { code: 'america250', pct: 0, intro: { price: 17.76, months: 3, then: 149.99 } },
+    'plan.all_access.badge': { style: 'inverse', text: '40% OFF ANNUAL' },
+    'plan.all_access.discount': { code: 'christmas40', pct: 40 },
+  },
   movieTickets: {
     'checkout.dismiss': 'Continue to Tickets',
     'plans.preselect': 'all_access',
@@ -288,14 +302,19 @@ export const SEED_TEST_OVERRIDES: Partial<Record<Scope, Values>> = { episode: { 
 export const AB = document.documentElement.dataset.edition === '2';
 
 // ---------- Recurly (simulated lookup) ----------
-export const RECURLY: Record<string, { pct: number; plans: PlanId[] }> = {
+export const RECURLY: Record<string, { pct: number; intro?: Intro; plans: PlanId[] }> = {
+  america250: { pct: 0, intro: { price: 17.76, months: 3, then: 149.99 }, plans: ['insider_plus'] },
+  christmas40: { pct: 40, plans: ['insider_plus', 'all_access'] },
   bf: { pct: 52, plans: ['insider_plus', 'all_access'] },
   all_access_upgrade_50_offer: { pct: 50, plans: ['all_access'] },
   spring30: { pct: 30, plans: ['insider', 'insider_plus', 'all_access'] },
   readers20: { pct: 20, plans: ['reader'] },
 };
 // the % always comes from Recurly; people only type the code
-export const discountFor = (code: string): Discount => ({ code, pct: RECURLY[code.trim()]?.pct ?? 0 });
+export const discountFor = (code: string): Discount => {
+  const r = RECURLY[code.trim()];
+  return { code, pct: r?.pct ?? 0, ...(r?.intro && { intro: r.intro }) };
+};
 export type CodeCheck = { state: 'ok' | 'plan' | 'missing'; pct?: number };
 export function checkCode(d: Discount, id: PlanId): CodeCheck | null {
   if (!d || !d.code.trim()) return null;
@@ -305,5 +324,5 @@ export function checkCode(d: Discount, id: PlanId): CodeCheck | null {
   return { state: 'ok', pct: r.pct };
 }
 
-export const PUBLISHED_AT = 'Dec 3, 2026 at 2:14 PM';
+export const PUBLISHED_AT = 'Dec 18, 2026 at 9:00 AM';
 export const ME = 'Henrique Menezzo';

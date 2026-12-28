@@ -1,5 +1,5 @@
 import { useState, type ReactNode } from 'react';
-import { plan, type PlanId } from '../data';
+import { offerName, plan, type PlanId } from '../data';
 import { money, money2 } from '../price';
 import type { Device } from '../store';
 import { fill, type Cfg, type PlanView } from './resolve';
@@ -15,7 +15,7 @@ type BadgeOut = { text: string; style: 'red' | 'default' | 'inverse' };
 export function badgesOf(v: PlanView): BadgeOut[] {
   const out: BadgeOut[] = [];
   if (v.badge.style !== 'none' && v.badge.text) out.push({ text: v.badge.text, style: v.badge.style });
-  if (v.discountBadge && v.discount) out.push({ text: `${v.discount.pct}% OFF`, style: 'inverse' });
+  if (v.discountBadge && v.discount) out.push({ text: offerName(v.discount).toUpperCase(), style: 'inverse' });
   return out;
 }
 const TONE = { red: 'is-brand', default: 'is-neutral', inverse: 'is-inverse' };
@@ -71,7 +71,7 @@ function Cta({ label, state = 'idle', busy, done, onGo }: { label: string; state
     <button type="button" className={cx('dw-cm-cta', state === 'done' && 'is-done')} onClick={onGo} disabled={state !== 'idle'}>
       {state === 'busy' ? (
         <>
-          <i className="dw-spin" />
+          <i className="dw-spin" aria-label={busy ? undefined : 'Working'} />
           {busy}
         </>
       ) : state === 'done' ? (
@@ -180,9 +180,7 @@ const Lines = ({ rows }: { rows: Line[] }) => (
   </div>
 );
 
-export function ExpressStep({ device, title, sub, plans, chosen, onPick, onClose, cta = 'Agree and Continue', state, busy, done, lines, onCta }: PlanProps & { cta?: string; state?: BusyState; busy?: string; done?: string; lines?: Line[]; onCta: () => void }) {
-  const [form, setForm] = useState<'add' | 'edit' | null>(null);
-  if (form) return <MethodForm device={device} kind={form} onBack={() => setForm(null)} onClose={onClose} />;
+export function ExpressStep({ device, title, sub, plans, chosen, onPick, onClose, cta = 'Agree and Continue', state, busy, done, lines, onCta, onMethod }: PlanProps & { cta?: string; state?: BusyState; busy?: string; done?: string; lines?: Line[]; onCta: () => void; onMethod: (kind: 'add' | 'edit') => void }) {
   return (
     <Popup
       device={device}
@@ -202,7 +200,7 @@ export function ExpressStep({ device, title, sub, plans, chosen, onPick, onClose
         <div className="dw-methods">
           <div className="dw-methods-h">
             <p>Payment method</p>
-            <button type="button" onClick={() => setForm('add')}>
+            <button type="button" onClick={() => onMethod('add')}>
               Add payment method
             </button>
           </div>
@@ -214,7 +212,7 @@ export function ExpressStep({ device, title, sub, plans, chosen, onPick, onClose
               </span>
             </span>
             <span className="dw-mrow-side">
-              <button type="button" onClick={() => setForm('edit')}>
+              <button type="button" onClick={() => onMethod('edit')}>
                 Edit
               </button>
               <i className="dw-mradio" />
@@ -229,14 +227,15 @@ export function ExpressStep({ device, title, sub, plans, chosen, onPick, onClose
   );
 }
 
-// The site writes these, so the CMS doesn't edit them. The second paragraph is a shorter stand-in for the site's legal text.
+// The site writes these, so the CMS doesn't edit them
 function Terms({ v, cta }: { v: PlanView; cta: string }) {
   const every = { year: '12 months', month: 'month', once: '' }[plan(v.id).cadence];
+  const after = v.discount?.intro ? `${v.discount.intro.months} months` : every === 'month' ? '1 month' : every;
   return (
     <div className="dw-legal">
       <p>
         By clicking <b>{cta}</b>, you authorize The Daily Wire to charge your card today with the amount shown above plus tax
-        {every && `, and after ${every === 'month' ? '1 month' : every}, your subscription will automatically renew every ${every} at ${money2(v.p.full)} USD plus tax`}.{' '}
+        {every && `, and after ${after}, your subscription will automatically renew every ${every} at ${money2(v.p.full)} USD plus tax`}.{' '}
         {every && (
           <>
             You can <u>cancel</u> any time before the next renewal.{' '}
@@ -245,18 +244,20 @@ function Terms({ v, cta }: { v: PlanView; cta: string }) {
         Fees for unused time are non-refundable.
       </p>
       <p>
-        By clicking <b>{cta}</b>, you also accept The Daily Wire’s <u>Terms</u> and <u>Privacy Policy</u>, plus Bentkey’s <u>Terms</u>, <u>Privacy Policy</u> and <u>Children’s Privacy Policy</u> where they apply. Data from your account can be used to improve the service and shared with Bentkey brands and partners. To change this later, see the <u>Privacy Notice</u>.
+        By clicking <b>{cta}</b>, you acknowledge that you have read and agree to The Daily Wire's <u>Terms</u> and <u>Privacy Policy</u>, and Bentkey's <u>Terms</u>, <u>Privacy Policy</u> and <u>Children's Privacy Policy</u> if applicable, and you consent to the use and sharing of your account users' data (children included) to improve services, send third-party offers, and share data with the Bentkey family of brands and marketing partners, as detailed in our privacy notices. To change your consent to our use of your data, see our <u>Privacy Notice</u>.
       </p>
     </div>
   );
 }
 
 // ---------- paying with a new card ----------
-function Wallets({ apple, google, setup, onPay }: { apple: boolean; google: boolean; setup?: boolean; onPay: () => void }) {
+// Google puts the card it has on file in the button only when adding a payment method, and only if there's room for it.
+// Express checkout and phones get the plain G Pay
+function Wallets({ apple, google, setup, card, busy, onPay }: { apple: boolean; google: boolean; setup?: boolean; card?: boolean; busy?: boolean; onPay: () => void }) {
   return (
-    <div className="dw-wallets">
+    <div className={cx('dw-wallets', busy && 'is-busy')}>
       {apple && (
-        <button type="button" onClick={onPay} aria-label={setup ? 'Set up Apple Pay' : 'Apple Pay'}>
+        <button type="button" disabled={busy} onClick={onPay} aria-label={setup ? 'Set up Apple Pay' : 'Apple Pay'}>
           {setup && <span>Set up</span>}
           <b>
             <I n="apple" s={setup ? 14 : 18} />
@@ -265,16 +266,20 @@ function Wallets({ apple, google, setup, onPay }: { apple: boolean; google: bool
         </button>
       )}
       {google && (
-        <button type="button" onClick={onPay} aria-label="Google Pay">
+        <button type="button" disabled={busy} onClick={onPay} aria-label="Google Pay">
           <b>
             <I n="google" s={16} />
             Pay
           </b>
-          <i />
-          <em>
-            <MasterCard w={18} />
-          </em>
-          <span className="dw-wallets-n">•••• 6526</span>
+          {card && (
+            <>
+              <i />
+              <em>
+                <MasterCard w={18} />
+              </em>
+              <span className="dw-wallets-n">•••• 6526</span>
+            </>
+          )}
         </button>
       )}
     </div>
@@ -302,7 +307,7 @@ const CardForm = () => (
 );
 
 // what “Add payment method” and “Edit” open
-function MethodForm({ device, kind, onBack, onClose }: { device: Device; kind: 'add' | 'edit'; onBack: () => void; onClose: () => void }) {
+export function MethodForm({ device, kind, onBack, onClose }: { device: Device; kind: 'add' | 'edit'; onBack: () => void; onClose: () => void }) {
   const title = kind === 'add' ? 'Add Payment Method' : 'Edit Payment Method';
   return (
     <Popup
@@ -320,7 +325,7 @@ function MethodForm({ device, kind, onBack, onClose }: { device: Device; kind: '
       }
     >
       <div className="dw-cm-settle">
-        <Wallets apple google setup onPay={onBack} />
+        <Wallets apple google setup card={device === 'desktop'} onPay={onBack} />
         <Or>or add a card</Or>
         <CardForm />
       </div>
@@ -329,13 +334,14 @@ function MethodForm({ device, kind, onBack, onClose }: { device: Device; kind: '
 }
 
 // ---------- 2. pay (no card on file yet) ----------
-export function PayStep({ device, v, methods, express, onBack, onClose, onPay }: { device: Device; v: PlanView; methods: Cfg['methods']; express: string; onBack: () => void; onClose: () => void; onPay: () => void }) {
+export function PayStep({ device, v, methods, express, onBack, onClose, onPay, state = 'idle' }: { device: Device; v: PlanView; methods: Cfg['methods']; express: string; onBack: () => void; onClose: () => void; onPay: () => void; state?: BusyState }) {
   const [open, setOpen] = useState(false);
   const card = methods.includes('card');
   const apple = methods.includes('apple');
   const google = methods.includes('google');
-  const yearly = plan(v.id).cadence === 'year';
-  const badge = v.discount ? ({ text: `${v.discount.pct}% OFF`, style: 'inverse' } as BadgeOut) : badgesOf(v)[0];
+  const intro = !!v.discount?.intro;
+  const yearly = plan(v.id).cadence === 'year' && !intro;
+  const badge = v.discount ? ({ text: offerName(v.discount).toUpperCase(), style: 'inverse' } as BadgeOut) : badgesOf(v)[0];
   return (
     <Popup
       device={device}
@@ -346,7 +352,7 @@ export function PayStep({ device, v, methods, express, onBack, onClose, onPay }:
       className="is-pay"
       foot={
         <>
-          {open && <Cta label="Agree and Continue" onGo={onPay} />}
+          {open && <Cta label="Agree and Continue" onGo={onPay} state={state} />}
           <Secure />
         </>
       }
@@ -365,14 +371,14 @@ export function PayStep({ device, v, methods, express, onBack, onClose, onPay }:
             </span>
             {v.p.was && <s>{yearly ? money(v.p.full) : v.p.was}</s>}
             {yearly && <span>{money(v.p.first)}/year</span>}
-            {plan(v.id).cadence === 'once' && <small>{v.p.billed}</small>}
+            {(intro || plan(v.id).cadence === 'once') && <small>{v.p.billed}</small>}
           </p>
           {v.desc && <p className="dw-pcard-d">{v.desc}</p>}
         </div>
         {(apple || google) && (
           <div className="dw-xpress" data-hl="checkout.methods">
             {express && <span className="dw-xpress-l">{express}</span>}
-            <Wallets apple={apple} google={google} onPay={onPay} />
+            <Wallets apple={apple} google={google} busy={state !== 'idle'} onPay={onPay} />
             {card && <Or>{open ? 'or pay with card' : 'or'}</Or>}
           </div>
         )}
@@ -391,7 +397,7 @@ export function PayStep({ device, v, methods, express, onBack, onClose, onPay }:
               {v.discount.code}
             </span>
             <em>
-              <I n="check" s={14} /> {v.discount.pct}% off applied
+              <I n="check" s={14} /> {offerName(v.discount)} applied
             </em>
           </p>
         ) : (
@@ -406,7 +412,7 @@ export function PayStep({ device, v, methods, express, onBack, onClose, onPay }:
 // ---------- 3. paid, then the one-time upgrade offer ----------
 export function DoneStep({ device, cfg, bought, higher, target, onTarget, state, onUpgrade, onClose, article }: { device: Device; cfg: Cfg; bought: PlanView; higher: PlanView[]; target?: PlanView; onTarget: (id: PlanId) => void; state: BusyState; onUpgrade: () => void; onClose: () => void; article: boolean }) {
   const due = target ? Math.max(0, Math.round((target.p.first - bought.p.first) * 100) / 100) : 0;
-  const words = target ? { discount: target.discount ? `${target.discount.pct}% off` : money2(due), plan: target.title, currentPlan: bought.title } : {};
+  const words = target ? { discount: target.discount ? offerName(target.discount) : money2(due), plan: target.title, currentPlan: bought.title } : {};
   const billed = (v: PlanView) => (plan(v.id).cadence === 'once' ? 'billed one time' : `${money2(v.p.first)} billed annually`);
   return (
     <Popup
@@ -443,7 +449,7 @@ export function DoneStep({ device, cfg, bought, higher, target, onTarget, state,
               </div>
               {higher.length > 1 ? (
                 <Tiles
-                  items={higher.map((v) => ({ id: v.id, title: v.title, was: v.p.was, big: v.p.big, per: v.p.per, cap: billed(v), badges: v.discount ? [{ text: `${v.discount.pct}% OFF`, style: 'inverse' }] : [] }))}
+                  items={higher.map((v) => ({ id: v.id, title: v.title, was: v.p.was, big: v.p.big, per: v.p.per, cap: billed(v), badges: v.discount ? [{ text: offerName(v.discount).toUpperCase(), style: 'inverse' }] : [] }))}
                   value={target.id}
                   onPick={onTarget}
                   disabled={state !== 'idle'}

@@ -19,6 +19,7 @@ const PANEL_NAMES: Record<Panel, string> = { offer: 'Offer card', paywall: 'Payw
 // the tab that goes with each screen in the preview
 const panelForStep = (step: string, cur: Panel, viewer: Viewer, layout: Layout): Panel | null => {
   // with a saved card the checkout screen is fixed. Its plans and title come from the paywall
+  if (step === 'Add card') return null;
   if (viewer === 'saved' && step === 'Checkout') return layout === 'modal' ? 'paywall' : null;
   // a member's pop-up has the paywall's plans and the upgrade's texts, so either tab fits
   if (step === 'Confirm' && layout === 'modal') return cur === 'upgrade' ? cur : 'paywall';

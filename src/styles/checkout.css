@@ -519,6 +519,9 @@
   grid-auto-columns: minmax(0, 1fr);
   gap: 12px;
 }
+.dw-wallets.is-busy {
+  opacity: 0.5;
+}
 .pv-stage .dw-wallets button {
   height: 44px;
   display: flex;

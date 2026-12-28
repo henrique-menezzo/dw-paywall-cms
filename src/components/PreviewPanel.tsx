@@ -100,7 +100,7 @@ export function ThemeSwitch() {
 }
 
 // with a card on file, plans and payment are one screen
-export const stepLabel = (s: string, viewer: Viewer) => ((viewer === 'saved' && s === 'Checkout') || (viewer === 'member' && s === 'Confirm') ? 'Plans and payment' : s);
+export const stepLabel = (s: string, viewer: Viewer) => s === 'Add card' ? 'Add payment method' : ((viewer === 'saved' && s === 'Checkout') || (viewer === 'member' && s === 'Confirm') ? 'Plans and payment' : s);
 
 export function Steps({ steps, on, viewer, set, marks, variant }: { steps: string[]; on: number; viewer: Viewer; set: (i: number) => void; marks?: Set<string>; variant?: boolean }) {
   if (steps.length < 2) return null;
@@ -140,7 +140,7 @@ function Split({ onEdit }: { onEdit?: (k: string) => void }) {
   const steps = sides.map((s) => stepsFor(scope, s.cfg, viewer) as string[]);
   const now = steps[1][Math.min(pv.step, steps[1].length - 1)];
   return (
-    <div className={cx('hs-cols', `is-${pv.device}`, v && 'is-variant')}>
+    <div className={cx('hs-cols', `is-${pv.device}`, v && 'is-variant', viewer !== 'new' && /Checkout|Confirm|Add card/.test(now) && 'is-tall')}>
       {sides.map((s, i) => (
         <Pane
           key={i}
@@ -166,6 +166,7 @@ function Split({ onEdit }: { onEdit?: (k: string) => void }) {
 function caption(d: Draft, scope: Scope, v: string | null, viewer: Viewer, cur: PlanId, panel: Panel, step: string): string {
   const cfg = resolveCfg(d, scope, v);
   if (scope === 'profile') return '';
+  if (step === 'Add card') return 'This screen is the same everywhere, so there’s nothing to change on it.';
   if (viewer === 'saved' && step === 'Checkout') return 'The title, small line and plans can change. The rest is fixed.';
   if (viewer === 'member' && panel === 'checkout') return 'Members pay on the plans screen, with the card they have. Pick New to see checkout.';
   if (viewer === 'member') {
