@@ -58,22 +58,24 @@
 }
 
 /* headers */
-/* the desktop header as it is today */
+/* the desktop header, measured on dailywire.com on Dec 28, 2026 */
 .dw-dhead {
-  height: 66px;
-  padding: 0 64px;
+  height: 68px;
+  padding: 0 72px 0 74px;
   display: grid;
   grid-template-columns: 1fr auto 1fr;
   align-items: center;
-  background: #0a0909;
-  color: #d6d6d6;
-  font-size: 15px;
+  background: linear-gradient(#131313, #000);
+  color: #fff;
+  font-size: 14px;
 }
 .dw-dhead nav,
 .dw-dhead-r {
   display: flex;
   align-items: center;
-  gap: 15px;
+}
+.dw-dhead nav {
+  gap: 18px;
 }
 .dw-dhead-r {
   justify-self: end;
@@ -81,22 +83,42 @@
 .dw-dhead span {
   display: inline-flex;
   align-items: center;
-  gap: 5px;
+  gap: 4px;
   white-space: nowrap;
 }
+.dw-dhead-r > span:nth-child(2) {
+  margin: 0 12px 0 14px;
+}
 .dw-dhead .dw-signup {
-  height: 33px;
+  height: 32px;
   padding: 0 16px;
   border-radius: 4px;
   background: #db3d3b;
-  font-size: 13px;
-  letter-spacing: 0.2px;
+  color: #fafafa !important;
+  font-size: 12px;
+  font-weight: 600;
+  letter-spacing: 0.1px;
 }
 .dw-dhead .dw-ava {
+  position: relative;
   width: 24px;
   height: 24px;
+  margin: 0 21px 0 11px;
   font-size: 9px;
   font-style: italic;
+}
+.dw-dhead .dw-ava::before,
+.dw-dhead .dw-ava::after {
+  content: '';
+  position: absolute;
+  top: -6px;
+  left: -11px;
+  width: 1px;
+  height: 36px;
+  background: #4a4a4a;
+}
+.dw-dhead .dw-ava::after {
+  left: 34px;
 }
 .dw-mhead {
   height: 56px;
@@ -183,37 +205,36 @@
 
 /* behind: a movie, with the sale that's on today */
 .dw-sale {
-  height: 58px;
+  height: 84px;
   display: flex;
   align-items: center;
   justify-content: space-between;
   background: #c40805;
 }
 .dw-sale img {
-  height: 58px;
+  height: 84px;
 }
 .dw-sale b {
-  height: 36px;
-  margin-right: 41px;
-  padding: 0 17px;
+  height: 52px;
+  margin-right: 60px;
+  padding: 0 24px;
   display: flex;
   align-items: center;
-  gap: 7px;
-  border-radius: 4px;
-  background: #f0efef;
-  color: #7a0a08;
-  font-size: 24px;
+  gap: 10px;
+  border-radius: 6px;
+  background: #ededed;
+  color: #7f0000;
+  font-size: 35px;
   font-weight: 700;
+  letter-spacing: -0.5px;
 }
-.dw-sale i {
-  font-size: 15px;
-  font-style: normal;
-  font-weight: 400;
+.dw-sale svg {
+  stroke-width: 1.4;
 }
 .dw-film {
   position: relative;
-  height: calc(100% - 178px);
-  margin-top: 54px;
+  height: calc(100% - 222px);
+  margin-top: 70px;
   background: #222 60% center / cover;
 }
 .dw-film::before {
@@ -226,38 +247,44 @@
   position: absolute;
   left: 64px;
   bottom: 48px;
-  display: flex;
-  flex-direction: column;
-  align-items: flex-start;
-  gap: 18px;
+  color: #fafafa;
 }
 .dw-film-in p {
-  font-size: 15px;
+  color: inherit;
+  font-size: 14px;
   font-weight: 600;
-  color: #e6e6e6;
+  line-height: 14px;
+}
+.dw-film-in img {
+  display: block;
+  width: 262px;
+  margin: 20px 0;
+}
+.dw-film-in img + p {
+  color: rgba(250, 250, 250, 0.8);
+  font-weight: 500;
 }
 .dw-film-in p i {
   margin: 0 5px;
   font-style: normal;
 }
-.dw-film-in img {
-  width: 262px;
-}
 .dw-film-do {
   display: flex;
   align-items: center;
-  gap: 26px;
-  font-size: 17px;
+  gap: 8px;
+  margin-top: 20px;
+  font-size: 16px;
 }
 .dw-film-do > * {
   display: inline-flex;
   align-items: center;
-  gap: 9px;
+  gap: 8px;
+  padding: 0 16px;
 }
 .dw-film-do b {
-  height: 60px;
+  height: 62px;
   padding: 0 32px;
-  border-radius: 3px;
+  border-radius: 4px;
   background: #fafafa;
   color: #0a0909;
   font-weight: 600;
@@ -269,6 +296,9 @@
 .dw-page.is-m .dw-film-in {
   left: 16px;
   bottom: 28px;
+}
+.dw-page.is-m .dw-film-in img {
+  width: 240px;
 }
 .dw-page.is-m .dw-film-do > span {
   display: none;

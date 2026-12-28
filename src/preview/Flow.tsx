@@ -28,16 +28,16 @@ function Page({ kind, device, member, children, gate }: { kind: string; device: 
         <span>Shows &amp; Movies</span>
         <span>All Access</span>
         <span>
-          Shop <I n="chev" s={14} />
+          Shop <I n="chev" s={16} />
         </span>
       </nav>
-      <Logo dark={false} w={142} />
+      <Logo dark={false} w={140} />
       <div className="dw-dhead-r">
         <span>
-          <I n="download" s={17} /> Download App
+          <I n="download" s={20} /> Download App
         </span>
         <span>
-          <I n="search" s={17} /> Search
+          <I n="search" s={20} /> Search
         </span>
         {member && <span className="dw-ava">DW</span>}
         <span className="dw-signup">{member ? 'UPGRADE' : 'SIGN UP'}</span>
@@ -115,7 +115,7 @@ function Page({ kind, device, member, children, gate }: { kind: string; device: 
         <div className="dw-sale">
           <img src={`${B}sale.webp`} alt="Christmas Sale, 40% off" />
           <b>
-            Join Now <i>→</i>
+            Join Now <I n="arrow" s={24} />
           </b>
         </div>
       )}
