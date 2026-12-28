@@ -75,11 +75,11 @@ function seedHistory(live: Draft): Release[] {
     }
     x.overrides.homepage['paywall.title'] = 'Our Biggest Sale of the Year';
   });
-  // before the pop-up, every entry point opened the drawer
+  // before the pop-up, every entry point opened a drawer. Articles always had their own
   const saleInDrawer = from(sale, (x) => {
     x.defaults['paywall.layout'] = 'drawer';
     for (const sc in x.overrides) {
-      delete x.overrides[sc]['paywall.layout'];
+      if (x.overrides[sc]['paywall.layout'] !== 'split') delete x.overrides[sc]['paywall.layout'];
       delete x.overrides[sc]['rollout.traffic'];
     }
     x.tests = [];
@@ -100,14 +100,13 @@ function seedHistory(live: Draft): Release[] {
 export const shortDate = (at: string) => at.replace(/, \d{4} at .*$/, '');
 
 // The link that skips the offer: members see it on the drawer, everyone else after they subscribe.
-// The pop-up and the article drawer only have the X, so there it's edited with the offer.
-export const skipOnPaywall = (d: Draft, scope: Scope, v: string | null = null) => scope !== 'article' && get(d, scope, 'paywall.layout', v) === 'drawer';
-// the tab a setting lives on. null = the settings card on top. Close links show on the paywall, so they're edited there.
-export function panelFor(d: Draft, scope: Scope, k: string, v: string | null = null): Panel | null {
-  if (k === 'paywall.layout' || k.startsWith('rollout.')) return null;
+// The pop-up and the split drawer only have the X, so there it's edited with the offer.
+export const skipOnPaywall = (d: Draft, scope: Scope, v: string | null = null) => get(d, scope, 'paywall.layout', v) === 'drawer';
+// the tab a setting lives on. Close links show on the paywall, so they're edited there.
+export function panelFor(d: Draft, scope: Scope, k: string, v: string | null = null): Panel {
   if (scope === 'profile') return 'plans';
   if (k === 'checkout.dismiss') return skipOnPaywall(d, scope, v) ? 'paywall' : 'upgrade';
-  if (k.startsWith('plan') || k.startsWith('paywall.') || k === 'checkout.freeMember') return 'paywall';
+  if (k.startsWith('plan') || k.startsWith('paywall.') || k.startsWith('rollout.') || k === 'checkout.freeMember') return 'paywall';
   return k.startsWith('checkout.') ? 'checkout' : 'upgrade';
 }
 // the screen in the preview that goes with each tab
@@ -120,11 +119,16 @@ const variantValues = (d: Draft, scope: Scope, v: string | null): Values | undef
 export const versionChanges = (d: Draft, scope: Scope, v: string) => Object.keys(variantValues(d, scope, v) ?? {}).length;
 // the parts of the flow a version changes, in order: Paywall, Checkout, Upgrade
 export function versionParts(d: Draft, scope: Scope, v: string): string[] {
-  const hit = new Set(Object.keys(variantValues(d, scope, v) ?? {}).map((k) => panelFor(d, scope, k, v) ?? 'paywall'));
+  const hit = new Set(Object.keys(variantValues(d, scope, v) ?? {}).map((k) => panelFor(d, scope, k, v)));
   return (['paywall', 'checkout', 'upgrade'] as Panel[]).filter((p) => hit.has(p)).map((p) => cap(p));
 }
 // how much of everyone the test reaches: with the pop-up, only the people it's shown to
 export const testReach = (d: Draft, scope: Scope) => (get(d, scope, 'paywall.layout') === 'modal' ? Number(get(d, scope, 'rollout.traffic')) : 100);
+// the same share for each version. What doesn't divide goes to the original
+const evenly = (list: Test['variants']) => {
+  const even = Math.floor(100 / list.length);
+  return list.map((v, i) => ({ ...v, split: i === 0 ? 100 - even * (list.length - 1) : even }));
+};
 export const ofEveryone = (split: number, reach: number) => Math.round(split * reach) / 100;
 
 export function get(d: Draft, scope: Scope, key: string, v: string | null = null): Value {
@@ -332,6 +336,55 @@ const draftOf = (s: State): Draft => ({ defaults: s.defaults, overrides: s.overr
 const today = () => new Date().toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric' });
 const nowStamp = () => `${today()} at ${new Date().toLocaleTimeString('en-US', { hour: 'numeric', minute: '2-digit' })}`;
 
+// ---------- V1 and V2 ----------
+// They're two pages, so what someone changed (and where they had scrolled to) travels with them from one to the other.
+const CARRY = 'dw-paywall-carry';
+type Diff = Record<string, Value | null>;
+type Carry = { defaults: Values; overrides: Record<string, { set: Diff; gone: string[] }>; offers?: OfferCard[]; y: number };
+const diffOf = (now: Values, was: Values) => ({
+  set: Object.fromEntries(Object.entries(now).filter(([k, v]) => !same(v, was[k]))) as Diff,
+  gone: Object.keys(was).filter((k) => !(k in now)),
+});
+export function openEdition(n: 1 | 2) {
+  const s = useStore.getState();
+  const carry: Carry = {
+    defaults: diffOf(s.defaults, start.defaults).set as Values,
+    overrides: Object.fromEntries(Object.entries(s.overrides).map(([sc, o]) => [sc, diffOf(o, start.overrides[sc] ?? {})])),
+    offers: same(s.offers, start.offers) ? undefined : s.offers,
+    y: window.scrollY,
+  };
+  try {
+    sessionStorage.setItem(CARRY, JSON.stringify(carry));
+  } catch {
+    // no storage: it opens fresh
+  }
+  const q = new URLSearchParams(location.search);
+  if (n === 1) {
+    // V1 has no versions to be on
+    if (q.has('v')) q.delete('diff');
+    for (const k of ['v', 'compare', 'test']) q.delete(k);
+  }
+  location.assign(`${import.meta.env.BASE_URL}${n === 2 ? 'v2/' : ''}${q.size ? `?${q}` : ''}${location.hash}`);
+}
+function carried(seed: Draft): Draft {
+  try {
+    const c = JSON.parse(sessionStorage.getItem(CARRY) ?? 'null') as Carry | null;
+    sessionStorage.removeItem(CARRY);
+    if (!c) return seed;
+    requestAnimationFrame(() => requestAnimationFrame(() => window.scrollTo(0, c.y)));
+    const d = clone(seed);
+    Object.assign(d.defaults, c.defaults);
+    for (const [sc, o] of Object.entries(c.overrides)) {
+      d.overrides[sc] = { ...d.overrides[sc], ...(o.set as Values) };
+      for (const k of o.gone) delete d.overrides[sc][k];
+    }
+    if (c.offers) d.offers = c.offers;
+    return d;
+  } catch {
+    return seed;
+  }
+}
+
 const start = seedDraft();
 const h = fromHash();
 
@@ -376,7 +429,7 @@ export const useStore = create<State>((set, getS) => {
     });
 
   return {
-    ...start,
+    ...carried(start),
     published: clone(start),
     publishedAt: PUBLISHED_AT,
     publishedBy: 'Aaron Lensch',
@@ -507,26 +560,21 @@ export const useStore = create<State>((set, getS) => {
       const s = getS();
       const t = testFor(draftOf(s), s.scope);
       if (!t) return;
-      const letter = String.fromCharCode(97 + t.variants.length);
-      editCurrentTest((x) => {
-        const n = x.variants.length + 1;
-        const even = Math.floor(100 / n);
-        const variants = [...x.variants, { id: letter, name: `Version ${letter.toUpperCase()}`, split: 0, values: {} }].map((v, i) => ({ ...v, split: i === 0 ? 100 - even * (n - 1) : even }));
-        return { ...x, variants };
-      });
+      const letter = ['b', 'c', 'd'].find((x) => !t.variants.some((v) => v.id === x))!;
+      editCurrentTest((x) => ({ ...x, variants: evenly([...x.variants, { id: letter, name: `Version ${letter.toUpperCase()}`, split: 0, values: {} }]) }));
       set({ variant: letter });
     },
     removeVariant: (vid) => {
-      editCurrentTest((x) => ({ ...x, variants: x.variants.filter((v) => v.id !== vid) }));
+      // its share goes back to the ones left, so the total stays at 100%
+      editCurrentTest((x) => ({ ...x, variants: evenly(x.variants.filter((v) => v.id !== vid)) }));
       if (getS().variant === vid) set({ variant: null });
     },
-    setSplit: (vid, n) => editCurrentTest((x) => ({ ...x, variants: x.variants.map((v) => (v.id === vid ? { ...v, split: Math.max(0, Math.min(100, Math.round(n))) } : v)) })),
-    evenSplit: () =>
-      editCurrentTest((x) => {
-        const n = x.variants.length;
-        const even = Math.floor(100 / n);
-        return { ...x, variants: x.variants.map((v, i) => ({ ...v, split: i === 0 ? 100 - even * (n - 1) : even })) };
-      }),
+    setSplit: (vid, n) => {
+      const share = Math.max(0, Math.min(100, Math.round(n)));
+      // with two versions, one is always what the other leaves
+      editCurrentTest((x) => ({ ...x, variants: x.variants.map((v) => (v.id === vid ? { ...v, split: share } : x.variants.length === 2 ? { ...v, split: 100 - share } : v)) }));
+    },
+    evenSplit: () => editCurrentTest((x) => ({ ...x, variants: evenly(x.variants) })),
     endTest: (keep) => {
       const s = getS();
       const t = testFor(draftOf(s), s.scope);

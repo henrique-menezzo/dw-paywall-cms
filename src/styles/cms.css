@@ -110,6 +110,53 @@ body:has([data-dragging]) {
   background: #fff;
   border-right: 1px solid var(--stone-line);
 }
+/* V1 | V2, dark so it doesn't read as part of the CMS */
+.proto {
+  position: fixed;
+  left: 16px;
+  bottom: 60px;
+  z-index: 45;
+  width: 223px;
+  padding: 12px;
+  border-radius: 12px;
+  background: var(--ink);
+  color: #fff;
+  font-size: 13px;
+  line-height: 18px;
+}
+.proto-seg {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 2px;
+  padding: 3px;
+  border-radius: 8px;
+  background: rgba(255, 255, 255, 0.12);
+}
+.proto-seg button {
+  height: 32px;
+  border-radius: 6px;
+  color: #d2d2d6;
+  font-size: 14px;
+  font-weight: 600;
+}
+.proto-seg button:hover {
+  color: #fff;
+}
+.proto-seg [aria-pressed='true'] {
+  background: #fff;
+  color: var(--ink);
+}
+.proto p {
+  margin: 10px 4px 2px;
+  color: #d2d2d6;
+}
+.proto-go {
+  margin: 6px 4px 2px;
+  font-weight: 600;
+  text-align: left;
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
 .c-side-list {
   padding-top: 12px;
 }

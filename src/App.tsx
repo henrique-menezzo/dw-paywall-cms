@@ -1,4 +1,5 @@
 import { Shell } from './components/Shell';
+import { Switcher } from './components/Switcher';
 import { Compare, FullPreview } from './components/PreviewPanel';
 import { PublishDrawer, Toast } from './components/Publish';
 import { History } from './components/History';
@@ -20,6 +21,7 @@ export function App() {
   return (
     <>
       <Shell>{route === 'hub' ? <Hub /> : route === 'overview' ? <Overview /> : <Editor />}</Shell>
+      <Switcher />
       {AB && route === 'editor' && compare ? <Compare /> : route === 'editor' && full ? <FullPreview /> : null}
       {AB && route === 'editor' && testOpen && scope !== 'default' && scope !== 'profile' && <TestDialog scope={scope as InitiatorId} />}
       {publishOpen && <PublishDrawer />}

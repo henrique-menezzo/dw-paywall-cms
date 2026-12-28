@@ -79,8 +79,9 @@ export const scopeName = (s: Scope) => (s === 'default' ? 'Default' : s === 'pro
 // One flat key per setting. Plan settings are plan.<id>.<field>.
 export type Section = 'rollout' | 'paywall' | 'plans' | 'checkout' | 'upgrade';
 // modal = native checkout in a pop-up. drawer = native checkout off, the old paywall that comes up from the bottom
-export type Layout = 'modal' | 'drawer';
-export const LAYOUT_NAMES: Record<Layout, string> = { modal: 'Pop-up', drawer: 'Drawer' };
+// split = the drawer articles use today: text on the left, plans on the right
+export type Layout = 'modal' | 'drawer' | 'split';
+export const LAYOUT_NAMES: Record<Layout, string> = { modal: 'Pop-up', drawer: 'Drawer', split: 'Split drawer' };
 export type FieldDef = { label: string; section: Section; help?: string };
 
 export const FIELDS: Record<string, FieldDef> = {
@@ -207,7 +208,7 @@ export const SEED_OVERRIDES: Partial<Record<Scope, Values>> = {
     'plan.insider_plus.badge': { style: 'inverse', text: 'MOST POPULAR' },
   },
   article: {
-    'paywall.layout': 'drawer',
+    'paywall.layout': 'split',
     'checkout.dismiss': 'Continue to Read',
     'plans.list': ['reader', 'insider_plus', 'all_access'],
     'paywall.title': 'Get 50% off plans with video',
@@ -276,19 +277,20 @@ export const SEED_TESTS: Test[] = [
   {
     id: 't1',
     scope: 'episode',
-    name: 'Charm prices',
+    name: 'New flow',
     status: 'live',
     started: 'Dec 1, 2026',
     variants: [
       { id: 'a', name: 'Original', split: 50, values: {} },
       {
         id: 'b',
-        name: 'Charm prices',
+        name: 'New flow',
         split: 50,
         values: {
           'plan.insider.display': 'charm',
           'plan.insider_plus.display': 'charm',
           'plan.all_access.display': 'charm',
+          'checkout.express': 'Pay in one tap',
           'upgrade.offerHeading': 'Get {plan} today for {discount}',
         },
       },

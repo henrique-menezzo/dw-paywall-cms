@@ -1,5 +1,5 @@
 import { MEMBER_PLANS, type PlanId, type Scope } from './data';
-import { changedKeys, currentDraft, panelFor, panelsFor, skipOnPaywall, stepForPanel, useStore, type Draft, type Panel, type Viewer } from './store';
+import { changedKeys, currentDraft, panelFor, panelsFor, skipOnPaywall, stepForPanel, useStore, type Draft, type Viewer } from './store';
 import { resolveCfg, stepAt, stepsFor, visiblePlans, type Cfg } from './preview/resolve';
 
 // who sees this setting, and on which screen. Empty = whatever is on already works
@@ -80,7 +80,7 @@ export function seeChange(k: string) {
   }
   // the tab of that setting comes along, so its field is right below
   const p = panelFor(d, scope, k, variant);
-  if (p && panelsFor(scope).includes(p as Panel) && st.panel !== p) st.setPanel(p);
+  if (panelsFor(scope).includes(p) && st.panel !== p) st.setPanel(p);
   showField(k);
   // members only see the plans above theirs
   const id = k.match(/^plan\.(\w+)/)?.[1];
@@ -98,7 +98,7 @@ export function openField(key: string) {
   const st = useStore.getState();
   const p = panelFor(currentDraft(), st.scope, key, st.variant);
   const planId = key.startsWith('plan.') ? (key.split('.')[1] as PlanId) : null;
-  if (p && panelsFor(st.scope).includes(p as Panel) && st.panel !== p) st.setPanel(p);
+  if (panelsFor(st.scope).includes(p) && st.panel !== p) st.setPanel(p);
   if (st.openPlan !== planId) st.setOpenPlan(planId);
   showField(key);
   setTimeout(() => {

@@ -201,7 +201,7 @@ function Drawer({ device, children, onClose, top }: { device: Device; children: 
   );
 }
 
-// The article sheet, as the site builds it (MembersOnlyGateStepTwo): comes up from the bottom with a bar on top.
+// The split drawer, as the site builds it for articles (MembersOnlyGateStepTwo): comes up from the bottom with a bar on top.
 // Phone: nearly full height, everything stacked. Desktop: title on the left, plans in a row with the button under them.
 function Sheet({ device, title, sub, plans, chosen, onPick, cta, onCta, onClose, anon }: { device: Device; title: string; sub: string; plans: PlanView[]; chosen: PlanId; onPick: (id: PlanId) => void; cta: string; onCta: () => void; onClose: () => void; anon: boolean }) {
   const m = device === 'mobile';
@@ -440,10 +440,10 @@ export function Flow({ cfg, scope, viewer, cur, device, step, onStep, offers, of
       </Page>
     );
 
-  // ---- 1. paywall: the pop-up, or the drawer. The article has its own drawer
+  // ---- 1. paywall: the pop-up, or one of the two drawers
   if (name === 'Paywall') {
     const title = member && cfg.upgradeTitle ? cfg.upgradeTitle : cfg.title;
-    if (cfg.layout === 'drawer' && scope === 'article')
+    if (cfg.layout === 'split')
       return (
         <Page kind={pageBehind} device={device} member={!anon} gate={gate}>
           <Sheet device={device} title={title} sub={cfg.subtitle} plans={shown} chosen={chosen.id} onPick={setPick} cta={ctaLabel} onCta={() => onStep(step + 1)} onClose={() => setClosed(true)} anon={anon} />

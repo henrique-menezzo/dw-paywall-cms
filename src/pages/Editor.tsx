@@ -58,10 +58,11 @@ function TitleSwitch() {
   );
 }
 
-// ---------- top of the panel: what people see, and the A/B test ----------
+// ---------- pop-up or one of the drawers, the first thing on the Paywall tab ----------
 const LAYOUTS: { value: Layout; hint: string }[] = [
   { value: 'modal', hint: 'Opens in the middle' },
-  { value: 'drawer', hint: 'Comes up from the bottom' },
+  { value: 'drawer', hint: 'Text on top' },
+  { value: 'split', hint: 'Text left, plans right' },
 ];
 function LayoutPic({ kind }: { kind: Layout }) {
   return (
@@ -69,7 +70,18 @@ function LayoutPic({ kind }: { kind: Layout }) {
       <rect width="96" height="60" rx="5" className="lp-page" />
       <rect x="9" y="8" width="38" height="3" rx="1.5" className="lp-line" />
       <rect x="9" y="14" width="58" height="2" rx="1" className="lp-line" />
-      {kind === 'drawer' ? (
+      {kind === 'split' ? (
+        <g>
+          <path d="M0 30h96v25a5 5 0 0 1-5 5H5a5 5 0 0 1-5-5z" className="lp-pw" />
+          <rect x="8" y="37" width="22" height="3" rx="1.5" className="lp-ink" />
+          <rect x="8" y="42" width="16" height="3" rx="1.5" className="lp-ink" />
+          <rect x="8" y="48" width="12" height="2" rx="1" className="lp-ink" />
+          <rect x="38" y="36" width="15" height="10" rx="1.5" className="lp-ink" />
+          <rect x="55.5" y="36" width="15" height="10" rx="1.5" className="lp-ink" />
+          <rect x="73" y="36" width="15" height="10" rx="1.5" className="lp-ink" />
+          <rect x="38" y="49" width="50" height="4" rx="1.5" className="lp-ink" />
+        </g>
+      ) : kind === 'drawer' ? (
         <g>
           <path d="M0 26h96v29a5 5 0 0 1-5 5H5a5 5 0 0 1-5-5z" className="lp-pw" />
           <rect x="34" y="31" width="28" height="3" rx="1.5" className="lp-ink" />
@@ -95,6 +107,7 @@ function LayoutPic({ kind }: { kind: Layout }) {
 function WhatPeopleSee() {
   const s = useSetting('paywall.layout');
   const traffic = useSetting('rollout.traffic');
+  const setPv = useStore((s) => s.setPv);
   const cur = (s.value as Layout) || 'modal';
   const n = Number(traffic.value);
   return (
@@ -111,6 +124,8 @@ function WhatPeopleSee() {
                 onClick={() => {
                   s.set(l.value);
                   showField('paywall.layout');
+                  // on a phone both drawers stack, so left and right only show on a computer
+                  if (l.value === 'split') setPv({ device: 'desktop' });
                 }}
               >
                 <LayoutPic kind={l.value} />
@@ -122,6 +137,7 @@ function WhatPeopleSee() {
             ))}
           </div>
         </fieldset>
+        {cur === 'split' && <p className="f-hint">On phones the text goes on top of the plans.</p>}
       </div>
       {/* a version shares the people who already see the pop-up, so the number stays out of it */}
       {cur === 'modal' && !s.variant && (
@@ -145,8 +161,8 @@ function WhatPeopleSee() {
   );
 }
 
-// the test (V2): the versions as a list, with the share of everyone each one gets, and one button to compare them
-function TestRow({ scope }: { scope: InitiatorId }) {
+// The test (V2) covers the whole flow, so it sits above the tabs: the versions as a list, with the share of everyone each one gets, and one button to compare them
+function TestCard({ scope }: { scope: InitiatorId }) {
   const d = useDraft();
   const t = testFor(d, scope);
   const canEdit = useCanEdit();
@@ -157,31 +173,38 @@ function TestRow({ scope }: { scope: InitiatorId }) {
   const setPv = useStore((s) => s.setPv);
   if (!t)
     return canEdit ? (
-      <div className="top">
-        <div className="f is-row">
-          <span className="f-label">Test another version</span>
+      <Card
+        title="A/B test"
+        className="is-test"
+        aside={
           <button type="button" className="link" onClick={() => createTest(scope)}>
             Start a test
           </button>
-        </div>
-      </div>
+        }
+      >
+        <p className="t-sub">Try another version of the full flow, from the paywall to the upgrade.</p>
+      </Card>
     ) : null;
   const cur = variant ?? 'a';
   const reach = testReach(d, scope);
   return (
-    <div className="top">
-      <div className="f is-row">
-        <span className="f-label">
-          Test
+    <Card
+      title={
+        <>
+          A/B test
           <em className={cx('pill', t.status === 'live' && 'is-live')}>{t.status === 'live' ? (t.started ? 'Live' : 'Starts on publish') : 'Draft'}</em>
-        </span>
-        {canEdit && (
+        </>
+      }
+      className="is-test"
+      aside={
+        canEdit && (
           <button type="button" className="link" onClick={() => setTestOpen(true)}>
             Edit test
           </button>
-        )}
-      </div>
-      <p className="t-sub">“{t.name}”. Pick a version, then change anything in its flow.</p>
+        )
+      }
+    >
+      <p className="t-sub">“{t.name}”. Pick a version, then change anything in Paywall, Checkout or Upgrade.</p>
       <div className="versions" role="group" aria-label="Version you’re editing">
         {t.variants.map((v, i) => {
           const n = v.id === 'a' ? 0 : versionChanges(d, scope, v.id);
@@ -212,7 +235,7 @@ function TestRow({ scope }: { scope: InitiatorId }) {
         <Fa icon={faTableColumns} size={13} />
         Compare side by side
       </button>
-    </div>
+    </Card>
   );
 }
 
@@ -229,35 +252,39 @@ function SkipLink() {
 function PaywallTab() {
   const d = useDraft();
   const { scope, variant, value } = useSetting('paywall.layout');
-  const drawer = value === 'drawer';
   const skip = skipOnPaywall(d, scope, variant);
   const membersOnly = scope === 'manageMembershipOffer';
   return (
     <PlansEditor
       before={
-        <Card title="Text">
-          {!membersOnly && (
-            <Field k="paywall.title" label="Title">
+        <>
+          <Card title="What people see" aside={<Mark k="paywall.layout" label="What people see" />}>
+            <WhatPeopleSee />
+          </Card>
+          <Card title="Text">
+            {!membersOnly && (
+              <Field k="paywall.title" label="Title">
+                {(v, set) => <Text value={v} set={set} />}
+              </Field>
+            )}
+            <Field k="paywall.upgradeTitle" label="Title for members upgrading" hint={membersOnly ? undefined : 'People who already pay see this one.'}>
+              {(v, set) => <Text value={v} set={set} placeholder={membersOnly ? getStr(d, scope, 'paywall.title', variant) : 'Same as the title'} />}
+            </Field>
+            <Field k="paywall.cta" label="Button">
               {(v, set) => <Text value={v} set={set} />}
             </Field>
-          )}
-          <Field k="paywall.upgradeTitle" label="Title for members upgrading" hint={membersOnly ? undefined : 'People who already pay see this one.'}>
-            {(v, set) => <Text value={v} set={set} placeholder={membersOnly ? getStr(d, scope, 'paywall.title', variant) : 'Same as the title'} />}
-          </Field>
-          <Field k="paywall.cta" label="Button">
-            {(v, set) => <Text value={v} set={set} />}
-          </Field>
-          <Field k="paywall.subtitle" label={drawer && scope !== 'article' ? 'Small line under the button' : 'Small line under the title'}>
-            {(v, set) => <Text value={v} set={set} placeholder="Nothing" />}
-          </Field>
-          {/* the article drawer only has the X */}
-          {!membersOnly && !(drawer && scope === 'article') && (
-            <Field k="checkout.freeMember" label="Close link">
-              {(v, set) => <Text value={v} set={set} />}
+            <Field k="paywall.subtitle" label={value === 'drawer' ? 'Small line under the button' : 'Small line under the title'}>
+              {(v, set) => <Text value={v} set={set} placeholder="Nothing" />}
             </Field>
-          )}
-          {skip && <SkipLink />}
-        </Card>
+            {/* the split drawer only has the X */}
+            {!membersOnly && value !== 'split' && (
+              <Field k="checkout.freeMember" label="Close link">
+                {(v, set) => <Text value={v} set={set} />}
+              </Field>
+            )}
+            {skip && <SkipLink />}
+          </Card>
+        </>
       }
     />
   );
@@ -395,12 +422,7 @@ export function Editor() {
             </button>
           ))}
           {scope !== 'default' && <OverridesCard scope={scope} keys={changed} v={v} vName={vName} />}
-          {scope !== 'profile' && (
-            <Card title="What people see" aside={<Mark k="paywall.layout" label="What people see" />} className="is-settings">
-              <WhatPeopleSee />
-              {AB && isInit && <TestRow scope={scope as InitiatorId} />}
-            </Card>
-          )}
+          {AB && isInit && <TestCard scope={scope as InitiatorId} />}
 
           {tabs.length > 1 && (
             <nav className="tabs" aria-label="Parts of the flow">

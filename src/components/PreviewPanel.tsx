@@ -279,7 +279,7 @@ export function Compare() {
   const close = () => setPv({ compare: false });
   const modal = useModal(close);
   const base = stepsFor(scope, resolveCfg(d, scope, null), viewer) as string[];
-  const part = (k: string, v: string) => panelFor(d, scope, k, v) ?? 'paywall';
+  const part = (k: string, v: string) => panelFor(d, scope, k, v);
   // the screen a change shows on
   const screen = (k: string, v: string) => (k === 'checkout.success' ? 'Success' : k === 'paywall.layout' ? 'Paywall' : stepForPanel(part(k, v), viewer));
   const marks = new Set<string>();
