@@ -6,10 +6,7 @@ import { resolveCfg, stepAt, stepsFor, visiblePlans, type Cfg } from './preview/
 export function whereItShows(k: string, viewer: Viewer, d: Draft, scope: Scope, variant: string | null = null): { viewer?: Viewer; step?: string } {
   const buyer: Viewer = viewer === 'saved' ? 'saved' : 'new';
   if (k === 'paywall.upgradeTitle') return { viewer: 'member', step: 'Paywall' };
-  if (k === 'paywall.title') {
-    const own = resolveCfg(d, scope, variant).upgradeTitle;
-    return { viewer: viewer === 'member' && own ? 'new' : undefined, step: 'Paywall' };
-  }
+  if (k === 'paywall.title') return { viewer: buyer, step: 'Paywall' };
   if (k === 'checkout.freeMember') return { viewer: 'new', step: 'Paywall' };
   if (k === 'checkout.dismiss') return skipOnPaywall(d, scope, variant) ? { viewer: 'member', step: 'Paywall' } : { viewer: buyer, step: 'Success' };
   if (k === 'checkout.methods' || k === 'checkout.express') return { viewer: 'new', step: 'Checkout' };
@@ -55,7 +52,9 @@ export function screensOf(keys: Iterable<string>, viewer: Viewer, d: Draft, scop
     // how many people get it changes nothing on the screen itself
     if (k.startsWith('rollout.')) continue;
     const w = whereItShows(k, viewer, d, scope, v);
-    const i = w.step && (!w.viewer || w.viewer === viewer) ? stepAt(steps, w.step) : -1;
+    // members without a title of their own see the same one as new people
+    const shared = k === 'paywall.title' && !resolveCfg(d, scope, v).upgradeTitle;
+    const i = w.step && (!w.viewer || w.viewer === viewer || shared) ? stepAt(steps, w.step) : -1;
     if (i >= 0) out.add(steps[i]);
   }
   return out;

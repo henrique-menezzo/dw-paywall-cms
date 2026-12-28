@@ -244,9 +244,39 @@ function TestCard({ scope }: { scope: InitiatorId }) {
 
 // ---------- tabs ----------
 // the link that skips the offer. It sits with whichever screen shows it
-function SkipLink() {
+function SkipLink({ label = 'Close link for members' }: { label?: string }) {
   return (
-    <Field k="checkout.dismiss" label="Close link for members">
+    <Field k="checkout.dismiss" label={label}>
+      {(v, set) => <Text value={v} set={set} />}
+    </Field>
+  );
+}
+
+// one field per text: it follows who the preview is on, so new people and members each keep their own
+function TitleField({ member, membersOnly }: { member: boolean; membersOnly: boolean }) {
+  const d = useDraft();
+  const { scope, variant } = useSetting('paywall.title');
+  const own = getStr(d, scope, 'paywall.upgradeTitle', variant);
+  if (member)
+    return (
+      <Field key="member" k="paywall.upgradeTitle" label="Title" hint={membersOnly ? undefined : 'Only members see this one.'}>
+        {(v, set) => <Text value={v} set={set} placeholder={getStr(d, scope, 'paywall.title', variant)} />}
+      </Field>
+    );
+  return (
+    <Field
+      key="new"
+      k="paywall.title"
+      label="Title"
+      hint={
+        <>
+          {own ? 'Members see a different one.' : 'Members see this one too.'}{' '}
+          <button type="button" className="link" onClick={() => openField('paywall.upgradeTitle')}>
+            {own ? 'Show it' : 'Give them their own'}
+          </button>
+        </>
+      }
+    >
       {(v, set) => <Text value={v} set={set} />}
     </Field>
   );
@@ -257,6 +287,7 @@ function PaywallTab() {
   const { scope, variant, value } = useSetting('paywall.layout');
   const skip = skipOnPaywall(d, scope, variant);
   const membersOnly = scope === 'manageMembershipOffer';
+  const member = useStore((s) => s.pv.viewer) === 'member' || membersOnly;
   return (
     <PlansEditor
       before={
@@ -265,14 +296,7 @@ function PaywallTab() {
             <WhatPeopleSee />
           </Card>
           <Card title="Text">
-            {!membersOnly && (
-              <Field k="paywall.title" label="Title">
-                {(v, set) => <Text value={v} set={set} />}
-              </Field>
-            )}
-            <Field k="paywall.upgradeTitle" label="Title for members upgrading" hint={membersOnly ? undefined : 'People who already pay see this one.'}>
-              {(v, set) => <Text value={v} set={set} placeholder={membersOnly ? getStr(d, scope, 'paywall.title', variant) : 'Same as the title'} />}
-            </Field>
+            <TitleField member={member} membersOnly={membersOnly} />
             <Field k="paywall.cta" label="Button">
               {(v, set) => <Text value={v} set={set} />}
             </Field>
@@ -280,12 +304,16 @@ function PaywallTab() {
               {(v, set) => <Text value={v} set={set} placeholder="Nothing" />}
             </Field>
             {/* the split drawer only has the X */}
-            {!membersOnly && value !== 'split' && (
-              <Field k="checkout.freeMember" label="Close link">
-                {(v, set) => <Text value={v} set={set} />}
-              </Field>
+            {member && skip ? (
+              <SkipLink key="skip" label="Close link" />
+            ) : (
+              !membersOnly &&
+              value !== 'split' && (
+                <Field key="free" k="checkout.freeMember" label="Close link">
+                  {(v, set) => <Text value={v} set={set} />}
+                </Field>
+              )
             )}
-            {skip && <SkipLink />}
           </Card>
         </>
       }

@@ -511,6 +511,9 @@ code {
   line-height: 18px;
   color: var(--soft);
 }
+.f-hint .link {
+  font-size: 13px;
+}
 .f-hint s {
   color: var(--soft);
 }

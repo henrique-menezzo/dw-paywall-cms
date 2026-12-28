@@ -194,7 +194,9 @@ export function PreviewPanel() {
     if (!el) return;
     e.preventDefault();
     e.stopPropagation();
-    openField(el.dataset.edit!);
+    // what a member clicks is the members' title, even while it's the same as everyone's
+    const k = el.dataset.edit!;
+    openField(k === 'paywall.title' && pv.viewer === 'member' ? 'paywall.upgradeTitle' : k);
   };
   return (
     <div className="pv">

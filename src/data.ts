@@ -88,7 +88,7 @@ export const FIELDS: Record<string, FieldDef> = {
   'paywall.layout': { label: 'What people see', section: 'rollout' },
   'rollout.traffic': { label: 'Pop-up shown to', section: 'rollout' },
   'paywall.title': { label: 'Title', section: 'paywall' },
-  'paywall.upgradeTitle': { label: 'Title for members upgrading', section: 'paywall' },
+  'paywall.upgradeTitle': { label: 'Title for members', section: 'paywall' },
   'paywall.subtitle': { label: 'Small line', section: 'paywall' },
   'paywall.cta': { label: 'Button', section: 'paywall', help: 'A plan with its own button label uses that one when it’s selected.' },
   'plans.list': { label: 'Plans shown', section: 'plans' },
