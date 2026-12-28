@@ -168,7 +168,7 @@ export function PlanStep({ device, title, sub, plans, chosen, onPick, onClose, c
 }
 
 // ---------- the same screen with a card on file: plans and payment together ----------
-type Line = [label: string, value: string, kind?: 'credit' | 'total'];
+export type Line = [label: string, value: string, kind?: 'credit' | 'total'];
 const Lines = ({ rows }: { rows: Line[] }) => (
   <div className="dw-prorate">
     {rows.map(([a, b, k], i) => (
@@ -334,8 +334,9 @@ export function MethodForm({ device, kind, onBack, onClose }: { device: Device; 
 }
 
 // ---------- 2. pay (no card on file yet) ----------
-export function PayStep({ device, v, methods, express, onBack, onClose, onPay, state = 'idle' }: { device: Device; v: PlanView; methods: Cfg['methods']; express: string; onBack: () => void; onClose: () => void; onPay: () => void; state?: BusyState }) {
-  const [open, setOpen] = useState(false);
+export function PayStep({ device, v, methods, express, onBack, onClose, onPay, state = 'idle', cta = 'Agree and Continue', busy, done, lines, paid = false }: { device: Device; v: PlanView; methods: Cfg['methods']; express: string; onBack: () => void; onClose: () => void; onPay: () => void; state?: BusyState; cta?: string; busy?: string; done?: string; lines?: Line[]; paid?: boolean }) {
+  // the button only shows with the card form open, so it's open once they've paid
+  const [open, setOpen] = useState(paid);
   const card = methods.includes('card');
   const apple = methods.includes('apple');
   const google = methods.includes('google');
@@ -352,7 +353,7 @@ export function PayStep({ device, v, methods, express, onBack, onClose, onPay, s
       className="is-pay"
       foot={
         <>
-          {open && <Cta label="Agree and Continue" onGo={onPay} state={state} />}
+          {open && <Cta label={cta} onGo={onPay} state={state} busy={busy} done={done} />}
           <Secure />
         </>
       }
@@ -390,7 +391,9 @@ export function PayStep({ device, v, methods, express, onBack, onClose, onPay, s
         )}
         {card && open && <CardForm />}
         {!methods.length && <p className="dw-warnline">No payment method is turned on.</p>}
-        {v.discount ? (
+        {lines ? (
+          <Lines rows={lines} />
+        ) : v.discount ? (
           <p className="dw-applied">
             <span>
               <small>Offer code</small>
@@ -403,7 +406,7 @@ export function PayStep({ device, v, methods, express, onBack, onClose, onPay, s
         ) : (
           <span className="dw-code-link">Have an offer code?</span>
         )}
-        <Terms v={v} cta="Agree and Continue" />
+        <Terms v={v} cta={cta} />
       </div>
     </Popup>
   );
@@ -442,7 +445,7 @@ export function DoneStep({ device, cfg, bought, higher, target, onTarget, state,
         </div>
         {target && (
           <>
-            <div className="dw-upsell">
+            <div className="dw-upsell" data-hl="upgrade.offer">
               <div className="dw-upsell-h">
                 <h3>{fill(cfg.up.offerHeading, words)}</h3>
                 <p>{bought.id === 'reader' ? 'Get more than articles with premium videos, shows, movies, and more.' : 'Get more out of The Daily Wire with additional benefits and premium features.'}</p>

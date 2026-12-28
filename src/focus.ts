@@ -1,18 +1,21 @@
 import { MEMBER_PLANS, type PlanId, type Scope } from './data';
-import { changedKeys, currentDraft, panelFor, panelsFor, skipOnPaywall, stepForPanel, useStore, type Draft, type Viewer } from './store';
+import { changedKeys, currentDraft, hasCard, isMember, panelFor, panelsFor, skipOnPaywall, stepForPanel, useStore, viewerOn, type Draft, type Viewer } from './store';
 import { resolveCfg, stepAt, stepsFor, visiblePlans, type Cfg } from './preview/resolve';
 
 // who sees this setting, and on which screen. Empty = whatever is on already works
 export function whereItShows(k: string, viewer: Viewer, d: Draft, scope: Scope, variant: string | null = null): { viewer?: Viewer; step?: string } {
-  const buyer: Viewer = viewer === 'saved' ? 'saved' : 'new';
-  if (k === 'paywall.upgradeTitle') return { viewer: 'member', step: 'Paywall' };
+  // someone who can subscribe, and someone who can upgrade: whoever is on, when it's one of them
+  const buyer: Viewer = isMember(viewer) ? 'new' : viewer;
+  const member: Viewer = isMember(viewer) ? viewer : 'member';
+  if (k === 'paywall.upgradeTitle') return { viewer: member, step: 'Paywall' };
   if (k === 'paywall.title') return { viewer: buyer, step: 'Paywall' };
-  if (k === 'checkout.freeMember') return { viewer: 'new', step: 'Paywall' };
-  if (k === 'checkout.dismiss') return skipOnPaywall(d, scope, variant) ? { viewer: 'member', step: 'Paywall' } : { viewer: buyer, step: 'Success' };
-  if (k === 'checkout.methods' || k === 'checkout.express') return { viewer: 'new', step: 'Checkout' };
+  if (k === 'checkout.freeMember') return { viewer: buyer === 'saved' ? 'new' : buyer, step: 'Paywall' };
+  if (k === 'checkout.dismiss') return skipOnPaywall(d, scope, variant) ? { viewer: member, step: 'Paywall' } : { viewer: buyer, step: 'Success' };
+  // with a card on file neither one shows
+  if (k === 'checkout.methods' || k === 'checkout.express') return { viewer: viewer === 'member' ? 'nocard' : viewer === 'saved' ? 'new' : viewer, step: 'Checkout' };
   if (k === 'checkout.success' || k.startsWith('upgrade.offer')) return { viewer: buyer, step: 'Success' };
-  if (k === 'upgrade.success') return { viewer: 'member', step: 'Done' };
-  if (k.startsWith('upgrade.')) return { viewer: 'member', step: 'Confirm' };
+  if (k === 'upgrade.success') return { viewer: member, step: 'Success' };
+  if (k.startsWith('upgrade.')) return { viewer: 'member', step: 'Checkout' };
   if (k.startsWith('paywall.') || k.startsWith('plan.') || k.startsWith('plans.') || k.startsWith('rollout.')) return { step: 'Paywall' };
   return {};
 }
@@ -23,21 +26,20 @@ export function memberOn(cfg: Cfg, cur: PlanId): PlanId {
   return (['insider', 'reader', 'insider_plus', 'all_access'] as PlanId[]).find((p) => visiblePlans(cfg, 'member', p).length) ?? cur;
 }
 
-// the preview follows the field you're in: a text only members see switches it to Member
+// the preview follows the field you're in: a text only members see switches it to one
 export function showField(k: string) {
   const st = useStore.getState();
   const { scope, variant, pv } = st;
   if (scope === 'profile' || st.route !== 'editor') return;
   const d = currentDraft();
   const cfg = resolveCfg(d, scope, variant);
-  const fixed = scope === 'manageMembershipOffer';
-  const cur0: Viewer = fixed ? 'member' : pv.viewer;
+  const cur0 = viewerOn(scope, pv.viewer);
   const want = whereItShows(k, cur0, d, scope, variant);
-  const viewer = fixed ? 'member' : (want.viewer ?? cur0);
+  const viewer = viewerOn(scope, want.viewer ?? cur0);
   const steps = stepsFor(scope, cfg, viewer) as string[];
   let step = want.step ? stepAt(steps, want.step) : pv.step;
-  if (step < 0) step = Math.max(0, stepAt(steps, stepForPanel(st.panel, viewer)));
-  const cur = viewer === 'member' ? memberOn(cfg, pv.cur) : pv.cur;
+  if (step < 0) step = Math.max(0, stepAt(steps, stepForPanel(st.panel)));
+  const cur = isMember(viewer) ? memberOn(cfg, pv.cur) : pv.cur;
   // with the before and after open, it follows you to another override and closes on anything else
   const diff = pv.diff && pv.diff !== ALL && pv.diff !== k ? (changedKeys(d, scope, variant).includes(k) ? k : null) : pv.diff;
   if (viewer !== pv.viewer || step !== pv.step || cur !== pv.cur || diff !== pv.diff) st.setPv({ viewer, step, cur, diff });
@@ -55,7 +57,11 @@ export function screensOf(keys: Iterable<string>, viewer: Viewer, d: Draft, scop
     // members without a title of their own see the same one as new people
     const shared = k === 'paywall.title' && !resolveCfg(d, scope, v).upgradeTitle;
     const i = w.step && (!w.viewer || w.viewer === viewer || shared) ? stepAt(steps, w.step) : -1;
-    if (i >= 0) out.add(steps[i]);
+    if (i < 0) continue;
+    out.add(steps[i]);
+    // with a card on file the plans show again next to the payment
+    const again = w.step === 'Paywall' && hasCard(viewer) && !k.endsWith('.cta') && (/^plans?\./.test(k) || k === 'paywall.title' || k === 'paywall.upgradeTitle' || (k === 'paywall.subtitle' && !isMember(viewer)));
+    if (again) out.add('Checkout');
   }
   return out;
 }
@@ -71,7 +77,7 @@ export function seeChange(k: string) {
   const cfg = resolveCfg(d, scope, variant);
   const fixed = scope === 'manageMembershipOffer' || scope === 'profile';
   if (k === ALL) {
-    const viewer = fixed ? 'member' : pv.viewer;
+    const viewer = viewerOn(scope, pv.viewer);
     const steps = stepsFor(scope, cfg, viewer) as string[];
     const on = screensOf(changedKeys(d, scope, variant), viewer, d, scope, variant, steps);
     if (on.size && !on.has(steps[pv.step])) st.setPv({ step: steps.findIndex((s) => on.has(s)) });
@@ -84,7 +90,7 @@ export function seeChange(k: string) {
   // members only see the plans above theirs
   const id = k.match(/^plan\.(\w+)/)?.[1];
   const now = useStore.getState().pv;
-  if (!id || (!fixed && now.viewer !== 'member')) return;
+  if (!id || (!fixed && !isMember(now.viewer))) return;
   const sees = (p: PlanId) => visiblePlans(cfg, 'member', p).some((x) => x.id === id);
   if (sees(now.cur)) return;
   const other = MEMBER_PLANS.find(sees);

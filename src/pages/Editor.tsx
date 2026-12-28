@@ -1,29 +1,27 @@
-import { useEffect, useRef } from 'react';
+import { useEffect, useLayoutEffect, useRef } from 'react';
 import { faTableColumns } from '@fortawesome/free-solid-svg-icons';
 import { Crumbs } from '../components/Page';
 import { Fa } from '../components/Icon';
-import { Card, Field, Mark, Methods, Text, cx, useCanEdit, useSetting } from '../components/Setting';
+import { Card, Field, Mark, Methods, Text, Toggle, cx, useCanEdit, useSetting } from '../components/Setting';
 import { PlansEditor } from '../components/PlansEditor';
 import { OfferCards } from '../components/OfferCards';
 import { OverridesCard, plural } from '../components/Overrides';
-import { PreviewPanel } from '../components/PreviewPanel';
+import { PreviewPanel, useSavedCard } from '../components/PreviewPanel';
 import { PublishButton } from '../components/Publish';
 import { AB, INITIATORS, LAYOUT_NAMES, initiator, scopeName, type InitiatorId, type Layout, type Method, type Scope } from '../data';
 import { openField, showField } from '../focus';
-import { changedKeys, dayTime, get, getStr, ofEveryone, panelFor, panelsFor, scheduledIn, skipOnPaywall, stepForPanel, testFor, testReach, versionChanges, versionParts, useDraft, useStore, type Panel, type Viewer } from '../store';
+import { changedKeys, dayTime, get, getStr, hasCard, isMember, ofEveryone, panelFor, panelsFor, scheduledIn, skipOnPaywall, stepForPanel, testFor, testReach, versionChanges, versionParts, viewerOn, useDraft, useStore, type Panel, type Viewer } from '../store';
 import { resolveCfg, stepAt, stepsFor } from '../preview/resolve';
 
-const PANEL_NAMES: Record<Panel, string> = { offer: 'Offer card', paywall: 'Paywall', plans: 'Plans', checkout: 'Checkout', upgrade: 'Upgrade' };
-
+const PANEL_NAMES: Record<Panel, string> = { offer: 'Offer card', paywall: 'Paywall', plans: 'Plans', checkout: 'Checkout', success: 'Success' };
 
 // the tab that goes with each screen in the preview
 const panelForStep = (step: string, cur: Panel, viewer: Viewer, layout: Layout): Panel | null => {
-  // with a saved card the checkout screen is fixed. Its plans and title come from the paywall
-  if (step === 'Add card') return null;
-  if (viewer === 'saved' && step === 'Checkout') return layout === 'modal' ? 'paywall' : null;
-  // a member's pop-up has the paywall's plans and the upgrade's texts, so either tab fits
-  if (step === 'Confirm' && layout === 'modal') return cur === 'upgrade' ? cur : 'paywall';
-  return step === 'Offer card' ? 'offer' : step === 'Paywall' ? 'paywall' : step === 'Profile' ? 'plans' : step === 'Checkout' ? 'checkout' : step === 'Success' ? (cur === 'upgrade' ? 'upgrade' : 'checkout') : 'upgrade';
+  // the same everywhere, so no tab has anything for them
+  if (step === 'Add card' || step === 'Sign up') return null;
+  // with a card on file the pop-up has the plans and the payment, so either tab fits
+  if (step === 'Checkout' && hasCard(viewer) && layout === 'modal') return cur === 'checkout' ? cur : 'paywall';
+  return ({ 'Offer card': 'offer', Profile: 'plans', Paywall: 'paywall', Checkout: 'checkout', Success: 'success' } as Record<string, Panel>)[step];
 };
 
 function sub(scope: Scope) {
@@ -182,7 +180,7 @@ function TestCard({ scope }: { scope: InitiatorId }) {
           </button>
         }
       >
-        <p className="t-sub">Try the old flow against one or more new ones, from the paywall to the upgrade.</p>
+        <p className="t-sub">Try the old flow against one or more new ones, from paywall to success.</p>
       </Card>
     ) : null;
   const cur = variant ?? 'a';
@@ -204,7 +202,7 @@ function TestCard({ scope }: { scope: InitiatorId }) {
         )
       }
     >
-      <p className="t-sub">“{t.name}”. Pick a version, then change anything in Paywall, Checkout or Upgrade.</p>
+      <p className="t-sub">“{t.name}”. Pick a version, then change anything in Paywall, Checkout or Success.</p>
       <div className="versions" role="group" aria-label="Version you’re editing">
         {t.variants.map((v, i) => {
           const n = v.id === 'a' ? 0 : versionChanges(d, scope, v.id);
@@ -287,7 +285,7 @@ function PaywallTab() {
   const { scope, variant, value } = useSetting('paywall.layout');
   const skip = skipOnPaywall(d, scope, variant);
   const membersOnly = scope === 'manageMembershipOffer';
-  const member = useStore((s) => s.pv.viewer) === 'member' || membersOnly;
+  const member = isMember(useStore((s) => s.pv.viewer)) || membersOnly;
   return (
     <PlansEditor
       before={
@@ -321,56 +319,41 @@ function PaywallTab() {
   );
 }
 
+const Tokens = () => (
+  <p className="tokens">
+    <code>{'{discount}'}</code> <code>{'{plan}'}</code> <code>{'{currentPlan}'}</code> fill in for each person.
+  </p>
+);
+
 function CheckoutTab() {
+  const card = useSavedCard();
   return (
     <>
+      {/* only people with an account can have a card on file */}
+      {card.shown && (
+        <Card>
+          <div className="f">
+            <div className="f is-row">
+              <span className="f-label">Saved card</span>
+              <Toggle free on={card.on} set={card.set} name="Saved card" />
+            </div>
+            <p className="f-hint">Preview only. How checkout looks with a card on file.</p>
+          </div>
+        </Card>
+      )}
       <Card title="Payment">
         <Field k="checkout.methods" label="Payment methods" hint="Apple Pay shows in Safari, Google Pay in Chrome.">
           {(v, set) => <Methods value={(v as Method[]) ?? []} set={(x) => set(x)} />}
         </Field>
-      </Card>
-      <Card title="Text">
         <Field k="checkout.express" label="Apple Pay and Google Pay heading">
           {(v, set) => <Text value={v} set={set} />}
         </Field>
-        <Field k="checkout.success" label="Success message">
-          {(v, set) => <Text value={v} set={set} />}
-        </Field>
       </Card>
-    </>
-  );
-}
-
-function UpgradeTab() {
-  const d = useDraft();
-  const { scope, variant } = useSetting('paywall.layout');
-  return (
-    <>
-      <p className="tokens">
-        <code>{'{discount}'}</code> <code>{'{plan}'}</code> <code>{'{currentPlan}'}</code> fill in for each person.
-      </p>
-      {scope !== 'manageMembershipOffer' && (
-        <Card title="Text after someone subscribes">
-          <Field k="upgrade.offerHeading" label="Heading">
-            {(v, set) => <Text value={v} set={set} />}
-          </Field>
-          <Field k="upgrade.offerLabel" label="Plan label">
-            {(v, set) => <Text value={v} set={set} />}
-          </Field>
-          <Field k="upgrade.offerCta" label="Button">
-            {(v, set) => <Text value={v} set={set} />}
-          </Field>
-          {!skipOnPaywall(d, scope, variant) && <SkipLink />}
-        </Card>
-      )}
-      <Card title="Text for members upgrading">
+      <Card title="When a member upgrades">
         <Field k="upgrade.cta" label="Button">
           {(v, set) => <Text value={v} set={set} />}
         </Field>
         <Field k="upgrade.upgrading" label="While it works">
-          {(v, set) => <Text value={v} set={set} />}
-        </Field>
-        <Field k="upgrade.success" label="When it’s done">
           {(v, set) => <Text value={v} set={set} />}
         </Field>
         <Field k="upgrade.credit" label="Credit line">
@@ -379,7 +362,67 @@ function UpgradeTab() {
         <Field k="upgrade.dueToday" label="Due today line">
           {(v, set) => <Text value={v} set={set} />}
         </Field>
+        <Tokens />
       </Card>
+    </>
+  );
+}
+
+// what people see once they've paid: the message, and an upsell when it's on
+function SuccessTab() {
+  const d = useDraft();
+  const { scope, variant } = useSetting('paywall.layout');
+  const upsell = useSetting('upgrade.offer');
+  const on = upsell.value !== false;
+  // on Manage Membership everyone already has a plan
+  const subscribes = scope !== 'manageMembershipOffer';
+  return (
+    <>
+      <Card title="Message">
+        {subscribes && (
+          <Field k="checkout.success" label="After subscribing">
+            {(v, set) => <Text value={v} set={set} />}
+          </Field>
+        )}
+        <Field k="upgrade.success" label="After upgrading" hint="Shows on the button.">
+          {(v, set) => <Text value={v} set={set} />}
+        </Field>
+      </Card>
+      {subscribes && (
+        <Card title="Upsell" aside={<Mark k="upgrade.offer" label="Upsell" />}>
+          <div className={cx('f', upsell.mine && 'is-changed', upsell.variant && 'in-variant')} data-key="upgrade.offer">
+            <div className="f is-row">
+              <span className="f-label">Offer an upgrade</span>
+              <fieldset className="ctl" disabled={upsell.locked}>
+                <Toggle
+                  on={on}
+                  set={(x) => {
+                    upsell.set(x);
+                    showField('upgrade.offer');
+                  }}
+                  name="Offer an upgrade"
+                />
+              </fieldset>
+            </div>
+            <p className="f-hint">{on ? 'Right after they subscribe, with the plans above theirs.' : 'People only see the message.'}</p>
+          </div>
+          {on && (
+            <>
+              <Field k="upgrade.offerHeading" label="Heading">
+                {(v, set) => <Text value={v} set={set} />}
+              </Field>
+              <Field k="upgrade.offerLabel" label="Plan label">
+                {(v, set) => <Text value={v} set={set} />}
+              </Field>
+              <Field k="upgrade.offerCta" label="Button">
+                {(v, set) => <Text value={v} set={set} />}
+              </Field>
+              {!skipOnPaywall(d, scope, variant) && <SkipLink label="Close link" />}
+              <Tokens />
+            </>
+          )}
+        </Card>
+      )}
     </>
   );
 }
@@ -399,12 +442,24 @@ export function Editor() {
   const t = isInit ? testFor(d, scope) : undefined;
   const v = t && variant && variant !== 'a' ? variant : null;
   const vName = v ? t!.variants.find((x) => x.id === v)?.name : '';
-  const viewer = scope === 'manageMembershipOffer' || scope === 'profile' ? 'member' : pv.viewer;
+  const viewer = viewerOn(scope, pv.viewer);
   const cfg = resolveCfg(d, scope, v);
   const steps = stepsFor(scope, cfg, viewer) as string[];
   const stepName = steps[Math.min(pv.step, steps.length - 1)];
   const changed = changedKeys(d, scope, v);
   const tabs = panelsFor(scope);
+
+  // Another version or layout can have other screens, or the same ones in another order: stay on the one you were on.
+  // Someone without an account starts on the plans, with the sign up one click away
+  const was = useRef({ scope, viewer, step: pv.step, name: stepName, list: steps.join() });
+  useLayoutEffect(() => {
+    const w = was.current;
+    const same = w.viewer === viewer && w.step === pv.step && w.list !== steps.join();
+    const to = w.scope !== scope ? (viewer === 'anon' && pv.step === 0 ? steps.indexOf('Paywall') : -1) : same ? stepAt(steps, w.name) : -1;
+    const step = to >= 0 ? to : pv.step;
+    was.current = { scope, viewer, step, name: steps[Math.min(step, steps.length - 1)], list: steps.join() };
+    if (step !== pv.step) setPv({ step });
+  });
 
   // clicking through the preview moves the panel to the matching tab. Switching who you see keeps the tab
   const lastViewer = useRef(viewer);
@@ -419,14 +474,7 @@ export function Editor() {
 
   const openTab = (p: Panel) => {
     setPanel(p);
-    let who = viewer;
-    // only a new subscriber sees the checkout this tab edits
-    if (p === 'checkout' && viewer !== 'new') {
-      who = 'new';
-      setPv({ viewer: 'new' });
-    }
-    const i = stepAt(stepsFor(scope, cfg, who), stepForPanel(p, who));
-    setPv({ step: Math.max(0, i) });
+    setPv({ step: Math.max(0, stepAt(steps, stepForPanel(p))) });
   };
   const soon = scheduledIn(scheduled, scope);
 
@@ -474,7 +522,7 @@ export function Editor() {
             {panel === 'paywall' && <PaywallTab />}
             {panel === 'plans' && <PlansEditor />}
             {panel === 'checkout' && <CheckoutTab />}
-            {panel === 'upgrade' && <UpgradeTab />}
+            {panel === 'success' && <SuccessTab />}
           </div>
 
         </aside>

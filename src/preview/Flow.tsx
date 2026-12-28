@@ -1,10 +1,11 @@
 import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { offerName, plan, type OfferCard, type PlanId, type Scope } from '../data';
 import { credit, money, money2 } from '../price';
-import type { Device, Theme, Viewer } from '../store';
+import { hasCard, isMember, type Device, type Theme, type Viewer } from '../store';
 import { behindFor, fill, opensOn, stepsFor, visiblePlans, type Cfg, type PlanView } from './resolve';
 import { B, I, Logo, ThemeCtx, cx } from './bits';
-import { DoneStep, ExpressStep, MethodForm, PayStep, PlanStep } from './Checkout';
+import { DoneStep, ExpressStep, MethodForm, PayStep, PlanStep, type Line } from './Checkout';
+import { SignUp } from './SignUp';
 
 // What people see on the web. The checkout pop-up is in Checkout.tsx. Here: the page behind it, the old drawer
 // (Figma "[GRWT] Drawer paywall"), the article drawer, and Manage Membership.
@@ -274,10 +275,15 @@ export type FlowProps = {
 
 export function Flow({ cfg, scope, viewer, cur, device, step, onStep, offers, offerText }: FlowProps) {
   const m = device === 'mobile';
-  const member = viewer === 'member';
-  const saved = viewer === 'saved';
+  const member = isMember(viewer);
+  const card = hasCard(viewer);
   const steps = stepsFor(scope, cfg, viewer);
-  const name = steps[Math.min(step, steps.length - 1)];
+  const at = Math.min(step, steps.length - 1);
+  const name = steps[at];
+  // someone without an account has one as soon as they sign up
+  const signed = viewer !== 'anon' || at > steps.indexOf('Sign up');
+  // where the flow starts over: the plans, or the offer card on Manage Membership
+  const start = viewer === 'anon' ? steps.indexOf('Paywall') : 0;
   const shown = visiblePlans(cfg, viewer, cur);
   const curView = cfg.plans.find((p) => p.id === cur);
   const curTitle = curView?.title ?? plan(cur).name;
@@ -297,9 +303,9 @@ export function Flow({ cfg, scope, viewer, cur, device, step, onStep, offers, of
   const tgt = higher.find((p) => p.id === target) ?? higher[0];
 
   const [closed, setClosed] = useState(false);
-  useEffect(() => setClosed(false), [step, scope]);
+  useEffect(() => setClosed(false), [step, scope, viewer]);
   const [up, setUp] = useState<'idle' | 'busy' | 'done'>('idle');
-  useEffect(() => setUp(name === 'Done' ? 'done' : 'idle'), [name, step]);
+  useEffect(() => setUp(member && name === 'Success' ? 'done' : 'idle'), [name, step, member]);
   // the card form: opened to add one, or to edit the one on file
   const [form, setForm] = useState<'add' | 'edit'>('add');
   useEffect(() => {
@@ -318,8 +324,7 @@ export function Flow({ cfg, scope, viewer, cur, device, step, onStep, offers, of
   };
 
   const behind = behindFor(scope);
-  const anon = viewer === 'new';
-  const gate: Gate | undefined = scope === 'article' ? { anon, onOpen: () => setClosed(false) } : undefined;
+  const gate: Gate | undefined = scope === 'article' ? { anon: !signed, onOpen: () => setClosed(false) } : undefined;
   const pageBehind = behind === 'account' ? 'home' : behind;
 
   // ---- Manage Membership: the offer card on the account page
@@ -409,7 +414,7 @@ export function Flow({ cfg, scope, viewer, cur, device, step, onStep, offers, of
 
   if (!chosen) {
     return (
-      <Page kind={pageBehind} device={device} member={!anon} gate={gate}>
+      <Page kind={pageBehind} device={device} member={signed} gate={gate}>
         <div className="dw-note">
           <b>Nothing to upgrade to</b>
           <span>
@@ -422,16 +427,16 @@ export function Flow({ cfg, scope, viewer, cur, device, step, onStep, offers, of
 
   const solo = shown.length === 1;
   const ctaLabel = chosen.cta || cfg.cta;
-  const loginBar = anon ? (
+  const loginBar = !signed ? (
     <span className="dw-login">
       Already a member? <u>Log in</u>
     </span>
   ) : undefined;
 
-  const opening = name === 'Paywall' || step === 0;
+  const opening = name === 'Paywall' || at === 0;
   if (closed && opening)
     return (
-      <Page kind={pageBehind} device={device} member={!anon} gate={gate}>
+      <Page kind={pageBehind} device={device} member={signed} gate={gate}>
         {!gate && (
           <button type="button" className="dw-reopen" onClick={() => setClosed(false)}>
             Paywall closed · Show again
@@ -445,18 +450,18 @@ export function Flow({ cfg, scope, viewer, cur, device, step, onStep, offers, of
     const title = member && cfg.upgradeTitle ? cfg.upgradeTitle : cfg.title;
     if (cfg.layout === 'split')
       return (
-        <Page kind={pageBehind} device={device} member={!anon} gate={gate}>
-          <Sheet device={device} title={title} sub={cfg.subtitle} plans={shown} chosen={chosen.id} onPick={setPick} cta={ctaLabel} onCta={() => onStep(step + 1)} onClose={() => setClosed(true)} anon={anon} />
+        <Page kind={pageBehind} device={device} member={signed} gate={gate}>
+          <Sheet device={device} title={title} sub={cfg.subtitle} plans={shown} chosen={chosen.id} onPick={setPick} cta={ctaLabel} onCta={() => onStep(step + 1)} onClose={() => setClosed(true)} anon={!signed} />
         </Page>
       );
     if (cfg.layout === 'modal')
       return (
-        <Page kind={pageBehind} device={device} member={!anon} gate={gate}>
-          <PlanStep device={device} title={title} sub={cfg.subtitle} plans={shown} chosen={chosen} onPick={setPick} cta={ctaLabel} onCta={() => onStep(step + 1)} onClose={() => setClosed(true)} link={anon ? cfg.freeMember : ''} />
+        <Page kind={pageBehind} device={device} member={signed} gate={gate}>
+          <PlanStep device={device} title={title} sub={member ? '' : cfg.subtitle} plans={shown} chosen={chosen} onPick={setPick} cta={ctaLabel} onCta={() => onStep(step + 1)} onClose={() => setClosed(true)} link={member ? '' : cfg.freeMember} />
         </Page>
       );
     return (
-      <Page kind={pageBehind} device={device} member={!anon} gate={gate}>
+      <Page kind={pageBehind} device={device} member={signed} gate={gate}>
         <Drawer device={device} top={loginBar} onClose={() => setClosed(true)}>
           <div className={cx('dw-pw', solo && 'is-solo', m ? 'is-m' : 'is-d', `n${shown.length}`)}>
             <Logo h={m ? 13 : 14} />
@@ -481,7 +486,15 @@ export function Flow({ cfg, scope, viewer, cur, device, step, onStep, offers, of
   }
 
   // the X closes the pop-up. From a later screen it goes back to where the flow starts
-  const close = () => (step === 0 ? setClosed(true) : onStep(0));
+  const close = () => (at === 0 ? setClosed(true) : onStep(start));
+
+  // ---- no account yet: the site's own sign up
+  if (name === 'Sign up')
+    return (
+      <Page kind={pageBehind} device={device} member={false} gate={gate}>
+        <SignUp device={device} onDone={() => onStep(at + 1)} onClose={close} />
+      </Page>
+    );
 
   // charging the card takes a moment, then the welcome screen
   const pay = () => {
@@ -499,19 +512,19 @@ export function Flow({ cfg, scope, viewer, cur, device, step, onStep, offers, of
     );
 
   // ---- 2. paying: on the plans screen with a card on file, on its own screen without one
-  if (name === 'Checkout')
+  if (name === 'Checkout' && !member)
     return (
-      <Page kind={pageBehind} device={device} member={!anon} gate={gate}>
-        {saved ? (
+      <Page kind={pageBehind} device={device} member gate={gate}>
+        {card ? (
           <ExpressStep device={device} title={cfg.title} sub={cfg.subtitle} plans={shown} chosen={chosen} onPick={setPick} state={up} onCta={pay} onMethod={openForm} onClose={close} />
         ) : (
-          <PayStep device={device} v={chosen} methods={cfg.methods} express={cfg.express} onBack={() => onStep(step - 1)} onClose={close} onPay={pay} state={up} />
+          <PayStep device={device} v={chosen} methods={cfg.methods} express={cfg.express} onBack={() => onStep(steps.indexOf('Paywall'))} onClose={close} onPay={pay} state={up} />
         )}
       </Page>
     );
 
-  // ---- 3. paid, then the one-time upgrade offer
-  if (name === 'Success' || name === 'Upgrade')
+  // ---- 3. the message, and the offer when there's one. Taking it closes the pop-up, like on the site
+  if (name === 'Success' && !member)
     return (
       <Page kind={pageBehind} device={device} member gate={gate}>
         <DoneStep
@@ -519,43 +532,43 @@ export function Flow({ cfg, scope, viewer, cur, device, step, onStep, offers, of
           cfg={cfg}
           bought={chosen}
           higher={higher}
-          target={tgt}
+          target={cfg.upsell ? tgt : undefined}
           onTarget={setTarget}
-          state={name === 'Upgrade' ? up : 'idle'}
-          onUpgrade={() => (name === 'Upgrade' ? runUpgrade() : (onStep(step + 1), timers.current.push(window.setTimeout(() => runUpgrade(), 60))))}
-          onClose={() => onStep(0)}
+          state={up}
+          onUpgrade={() => runUpgrade(() => onStep(start))}
+          onClose={() => onStep(start)}
           article={scope === 'article'}
         />
       </Page>
     );
 
-  // ---- a member upgrades: same screen as a saved card, plus what they get back from the plan they have
+  // ---- a member upgrades: the same screens, plus what they get back from the plan they have.
+  // There's no message after it: the button says it's done and the pop-up closes
   const cr = credit(cur);
   const due = Math.max(0, Math.round((chosen.p.first - cr) * 100) / 100);
   const words = { plan: chosen.title, currentPlan: curTitle };
+  const finish = () => runUpgrade(() => onStep(steps.indexOf('Success')));
+  const upgrade = {
+    device,
+    onClose: close,
+    cta: cfg.up.cta,
+    state: up,
+    busy: cfg.up.upgrading,
+    done: cfg.up.success,
+    lines: [
+      [fill(cfg.up.offerLabel, words), money2(chosen.p.first)],
+      [fill(cfg.up.credit, words), '-' + money2(cr), 'credit'],
+      [fill(cfg.up.dueToday, words), money2(due), 'total'],
+    ] as Line[],
+  };
   return (
     <Page kind={behind} device={device} member>
       {behind === 'account' && <div className="dw-acct-ghost" />}
-      <ExpressStep
-        device={device}
-        title={cfg.upgradeTitle || cfg.title}
-        sub=""
-        plans={shown}
-        chosen={chosen}
-        onPick={setPick}
-        onClose={close}
-        cta={cfg.up.cta}
-        state={up}
-        busy={cfg.up.upgrading}
-        done={cfg.up.success}
-        onCta={() => runUpgrade(() => onStep(steps.indexOf('Done')))}
-        onMethod={openForm}
-        lines={[
-          [fill(cfg.up.offerLabel, words), money2(chosen.p.first)],
-          [fill(cfg.up.credit, words), '-' + money2(cr), 'credit'],
-          [fill(cfg.up.dueToday, words), money2(due), 'total'],
-        ]}
-      />
+      {card ? (
+        <ExpressStep {...upgrade} title={cfg.upgradeTitle || cfg.title} sub="" plans={shown} chosen={chosen} onPick={setPick} onCta={finish} onMethod={openForm} />
+      ) : (
+        <PayStep {...upgrade} key={name} paid={name === 'Success'} v={chosen} methods={cfg.methods} express={cfg.express} onBack={() => onStep(steps.indexOf('Paywall'))} onPay={finish} />
+      )}
     </Page>
   );
 }

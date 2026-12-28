@@ -1,9 +1,9 @@
-import { useEffect, useRef, type MouseEvent, type ReactNode } from 'react';
+import { useEffect, useRef, useState, type MouseEvent, type ReactNode } from 'react';
 import { faArrowLeft, faDesktop, faExpand, faMobileScreen, faMoon, faSun } from '@fortawesome/free-solid-svg-icons';
 import { Fa } from './Icon';
-import { cx, Seg, useCanEdit, useModal } from './Setting';
+import { cx, Seg, Toggle, useCanEdit, useModal } from './Setting';
 import { MEMBER_PLANS, PLAN_FIELDS, fieldLabel, plan, scopeName, type PlanId, type Scope } from '../data';
-import { changedKeys, get, getPlans, ofEveryone, panelFor, parentValue, show, stepForPanel, testFor, testReach, useDraft, useStore, type Draft, type Panel, type Viewer } from '../store';
+import { changedKeys, get, getPlans, hasCard, isMember, ofEveryone, panelFor, parentValue, show, stepForPanel, testFor, testReach, useDraft, useStore, viewerOn, withCard, type Draft, type Viewer } from '../store';
 import { ALL, openField, screensOf } from '../focus';
 import { Flow, Stage } from '../preview/Flow';
 import { resolveCfg, stepAt, stepsFor, visiblePlans } from '../preview/resolve';
@@ -17,7 +17,7 @@ function useView() {
   const pv = useStore((s) => s.pv);
   const t = scope !== 'default' && scope !== 'profile' ? testFor(d, scope) : undefined;
   const v = t && variant && variant !== 'a' ? variant : null;
-  const viewer: Viewer = onlyMembers(scope) ? 'member' : pv.viewer;
+  const viewer = viewerOn(scope, pv.viewer);
   const keys = scope === 'default' ? [] : changedKeys(d, scope, v);
   // the override shown next to Default. A reset one has nothing left to show
   const diff = pv.diff && (pv.diff === ALL ? keys.length > 0 : keys.includes(pv.diff)) ? pv.diff : null;
@@ -26,28 +26,39 @@ function useView() {
 
 export const onlyMembers = (scope: Scope) => scope === 'manageMembershipOffer' || scope === 'profile';
 
+// No account, or an account and the plan it has. Whether there's a card on file is asked on checkout, where it shows
 export function Who({ scope, viewer, cur, set }: { scope: Scope; viewer: Viewer; cur: PlanId; set: (x: { viewer?: Viewer; cur?: PlanId }) => void }) {
+  const members = onlyMembers(scope);
+  const account = viewer !== 'anon';
   return (
     <div className="pv-who">
-      {onlyMembers(scope) ? (
-        <span className="pv-fixed">Member</span>
+      {members ? (
+        <span className="pv-fixed">Account</span>
       ) : (
         <Seg
-          value={viewer}
-          set={(x) => set({ viewer: x })}
+          value={account ? 'account' : 'anon'}
+          set={(x) => (x === 'account') !== account && set({ viewer: x === 'account' ? 'new' : 'anon' })}
           options={[
-            { value: 'new', label: 'New', title: 'New subscriber' },
-            { value: 'saved', label: 'Saved card', title: 'Signed in, no plan yet, with a card on file' },
-            { value: 'member', label: 'Member' },
+            { value: 'anon', label: 'No account', title: 'Someone who isn’t signed in' },
+            { value: 'account', label: 'Account', title: 'Someone who is signed in' },
           ]}
         />
       )}
-      {viewer === 'member' && (
+      {account && (
         <label className="pv-cur">
-          <select value={cur} onChange={(e) => set({ cur: e.target.value as PlanId })} aria-label="Member’s current plan">
+          <select
+            value={isMember(viewer) ? cur : 'free'}
+            onChange={(e) => {
+              const id = e.target.value as PlanId | 'free';
+              // members pay with the card they have, so that's how they start
+              set(id === 'free' ? { viewer: 'new' } : { viewer: isMember(viewer) ? viewer : 'member', cur: id });
+            }}
+            aria-label="Plan they have"
+          >
+            {!members && <option value="free">Free</option>}
             {MEMBER_PLANS.map((p) => (
               <option key={p} value={p}>
-                on {plan(p).name}
+                {plan(p).name}
               </option>
             ))}
           </select>
@@ -62,9 +73,29 @@ function WhoHere() {
   const { d, scope, v, pv, viewer } = useView();
   const setPv = useStore((s) => s.setPv);
   const panel = useStore((s) => s.panel);
-  // switching keeps the tab you're on, and shows its screen when this person has one (members skip checkout)
-  const step = (who: Viewer) => Math.max(0, stepAt(stepsFor(scope, resolveCfg(d, scope, v), who) as string[], stepForPanel(panel, who)));
-  return <Who scope={scope} viewer={viewer} cur={pv.cur} set={(x) => setPv(x.viewer ? { ...x, step: step(x.viewer) } : x)} />;
+  // switching keeps the tab you're on, and shows its screen
+  const step = (who: Viewer) => Math.max(0, stepAt(stepsFor(scope, resolveCfg(d, scope, v), who) as string[], stepForPanel(panel)));
+  return <Who scope={scope} viewer={viewer} cur={pv.cur} set={(x) => setPv(x.viewer && x.viewer !== viewer ? { ...x, step: step(x.viewer) } : x)} />;
+}
+
+// Someone with a card on file pays on another screen. It's about the person in the preview, so nothing here is published
+export function useSavedCard() {
+  const { d, scope, v, viewer } = useView();
+  const setPv = useStore((s) => s.setPv);
+  const set = (on: boolean) => {
+    const who = withCard(viewer, on);
+    setPv({ viewer: who, step: stepsFor(scope, resolveCfg(d, scope, v), who).indexOf('Checkout') });
+  };
+  return { shown: viewer !== 'anon', on: hasCard(viewer), set };
+}
+export const paying = (step: string) => step === 'Checkout' || step === 'Add card';
+export const CardSwitch = ({ on, set }: { on: boolean; set: (x: boolean) => void }) => <Toggle free on={on} set={set} label="Saved card" />;
+// full screen has no Checkout tab, so it goes under the screen
+function CardHere() {
+  const { d, scope, v, pv, viewer } = useView();
+  const card = useSavedCard();
+  const steps = stepsFor(scope, resolveCfg(d, scope, v), viewer);
+  return card.shown && paying(steps[Math.min(pv.step, steps.length - 1)]) ? <CardSwitch on={card.on} set={card.set} /> : null;
 }
 
 export function Device() {
@@ -100,7 +131,7 @@ export function ThemeSwitch() {
 }
 
 // with a card on file, plans and payment are one screen
-export const stepLabel = (s: string, viewer: Viewer) => s === 'Add card' ? 'Add payment method' : ((viewer === 'saved' && s === 'Checkout') || (viewer === 'member' && s === 'Confirm') ? 'Plans and payment' : s);
+export const stepLabel = (s: string, viewer: Viewer) => (s === 'Add card' ? 'Add payment method' : s === 'Checkout' && hasCard(viewer) ? 'Plans and payment' : s);
 
 export function Steps({ steps, on, viewer, set, marks, variant }: { steps: string[]; on: number; viewer: Viewer; set: (i: number) => void; marks?: Set<string>; variant?: boolean }) {
   if (steps.length < 2) return null;
@@ -117,12 +148,12 @@ export function Steps({ steps, on, viewer, set, marks, variant }: { steps: strin
     </ol>
   );
 }
-function StepsHere({ marks }: { marks?: Set<string> }) {
+function StepsHere() {
   const { d, scope, v, pv, viewer, keys, diff } = useView();
   const setPv = useStore((s) => s.setPv);
   const steps = stepsFor(scope, resolveCfg(d, scope, v), viewer) as string[];
-  const dots = marks ?? (diff ? screensOf(keys, viewer, d, scope, v, steps) : undefined);
-  return <Steps steps={steps} on={Math.min(pv.step, steps.length - 1)} viewer={viewer} set={(step) => setPv({ step })} marks={dots} variant={!!marks || !!v} />;
+  const dots = diff ? screensOf(keys, viewer, d, scope, v, steps) : undefined;
+  return <Steps steps={steps} on={Math.min(pv.step, steps.length - 1)} viewer={viewer} set={(step) => setPv({ step })} marks={dots} variant={!!v} />;
 }
 
 // an override next to what Default says, with only that one tinted
@@ -140,7 +171,7 @@ function Split({ onEdit }: { onEdit?: (k: string) => void }) {
   const steps = sides.map((s) => stepsFor(scope, s.cfg, viewer) as string[]);
   const now = steps[1][Math.min(pv.step, steps[1].length - 1)];
   return (
-    <div className={cx('hs-cols', `is-${pv.device}`, v && 'is-variant', viewer !== 'new' && /Checkout|Confirm|Add card/.test(now) && 'is-tall')}>
+    <div className={cx('hs-cols', `is-${pv.device}`, v && 'is-variant', hasCard(viewer) && paying(now) && 'is-tall')}>
       {sides.map((s, i) => (
         <Pane
           key={i}
@@ -163,15 +194,16 @@ function Split({ onEdit }: { onEdit?: (k: string) => void }) {
   );
 }
 
-function caption(d: Draft, scope: Scope, v: string | null, viewer: Viewer, cur: PlanId, panel: Panel, step: string): string {
+function caption(d: Draft, scope: Scope, v: string | null, viewer: Viewer, cur: PlanId, step: string): string {
   const cfg = resolveCfg(d, scope, v);
   if (scope === 'profile') return '';
+  if (step === 'Sign up') return `The site’s own sign up. It opens ${cfg.layout === 'modal' ? 'before the plans' : 'after they pick a plan'}, and there’s nothing to change on it.`;
   if (step === 'Add card') return 'This screen is the same everywhere, so there’s nothing to change on it.';
   if (viewer === 'saved' && step === 'Checkout') return 'The title, small line and plans can change. The rest is fixed.';
-  if (viewer === 'member' && panel === 'checkout') return 'Members pay on the plans screen, with the card they have. Pick New to see checkout.';
-  if (viewer === 'member') {
-    const vis = visiblePlans(cfg, 'member', cur);
+  if (isMember(viewer)) {
+    const vis = visiblePlans(cfg, viewer, cur);
     if (!vis.length) return `${plan(cur).name} members see nothing here. No plan in this list is above theirs.`;
+    if (step === 'Success') return 'Members only see the button change, then the pop-up closes.';
     if (vis.length < cfg.plans.length) return `${plan(cur).name} members only see plans above theirs: ${vis.map((p) => p.title).join(', ')}.`;
   }
   return '';
@@ -182,10 +214,9 @@ export function PreviewPanel() {
   const setPv = useStore((s) => s.setPv);
   const offers = useStore((s) => s.offers);
   const cfg = resolveCfg(d, scope, v);
-  const panel = useStore((s) => s.panel);
   const canEdit = useCanEdit();
   const steps = stepsFor(scope, cfg, viewer);
-  const cap = caption(d, scope, v, viewer, pv.cur, panel, steps[Math.min(pv.step, steps.length - 1)]);
+  const cap = caption(d, scope, v, viewer, pv.cur, steps[Math.min(pv.step, steps.length - 1)]);
   const area = useRef<HTMLDivElement>(null);
   const spots = spotsFor(d, scope, v, viewer);
   useRetag(area, (el) => !diff && editableText(el, spots));
@@ -196,7 +227,7 @@ export function PreviewPanel() {
     e.stopPropagation();
     // what a member clicks is the members' title, even while it's the same as everyone's
     const k = el.dataset.edit!;
-    openField(k === 'paywall.title' && pv.viewer === 'member' ? 'paywall.upgradeTitle' : k);
+    openField(k === 'paywall.title' && isMember(viewer) ? 'paywall.upgradeTitle' : k);
   };
   return (
     <div className="pv">
@@ -266,12 +297,13 @@ export function FullPreview() {
       )}
       <div className="fs-foot">
         <StepsHere />
+        <CardHere />
       </div>
     </dialog>
   );
 }
 
-const PART_NAMES: Record<string, string> = { paywall: 'Paywall', checkout: 'Checkout', upgrade: 'Upgrade' };
+const PART_NAMES: Record<string, string> = { paywall: 'Paywall', checkout: 'Checkout', success: 'Success' };
 
 // the same change on several plans reads as one
 function inFewWords(keys: string[], value: (k: string) => string): string[] {
@@ -290,29 +322,38 @@ function inFewWords(keys: string[], value: (k: string) => string): string[] {
 
 // every version of the test side by side, on the same screen, viewer and device
 export function Compare() {
-  const { d, scope, t, pv, viewer } = useView();
+  const { d, scope, v, t, pv, viewer } = useView();
   const setPv = useStore((s) => s.setPv);
   const offers = useStore((s) => s.offers);
   const close = () => setPv({ compare: false });
   const modal = useModal(close);
-  const base = stepsFor(scope, resolveCfg(d, scope, null), viewer) as string[];
+  // A version can open differently, so its screens can be others or come in another order. They're matched by name,
+  // and the list below is the one with the most screens
+  const stepsOf = (id: string | null) => stepsFor(scope, resolveCfg(d, scope, id === 'a' ? null : id), viewer) as string[];
+  const mine = stepsOf(v);
+  const base = (t?.variants ?? []).map((x) => stepsOf(x.id)).reduce((a, b) => (b.length > a.length ? b : a), mine);
+  const [screen, setScreen] = useState(mine[Math.min(pv.step, mine.length - 1)]);
+  const on = Math.max(0, stepAt(base, screen));
+  const now = base[on];
+  // the editor stays on the same screen for when this closes
+  const goTo = (name: string, who: Partial<{ viewer: Viewer }> = {}) => {
+    setScreen(name);
+    setPv({ ...who, step: Math.max(0, stepAt(mine, name)) });
+  };
   const part = (k: string, v: string) => panelFor(d, scope, k, v);
-  // the screen a change shows on
-  const screen = (k: string, v: string) => (k === 'checkout.success' ? 'Success' : k === 'paywall.layout' ? 'Paywall' : stepForPanel(part(k, v), viewer));
+  // the screens where some version is different, for whoever is on
   const marks = new Set<string>();
-  t?.variants.forEach((x) => x.id !== 'a' && changedKeys(d, scope, x.id).forEach((k) => marks.add(screen(k, x.id))));
-  if (marks.has('Paywall')) marks.add(base[stepAt(base, 'Paywall')]);
-  // open on the first screen where the versions differ
+  t?.variants.forEach((x) => x.id !== 'a' && screensOf(changedKeys(d, scope, x.id), viewer, d, scope, x.id, base).forEach((k) => marks.add(k)));
+  // open on the first screen where the versions differ. After that it only moves when asked
   useEffect(() => {
-    const i = base.findIndex((x) => marks.has(x));
-    if (i >= 0 && !marks.has(base[pv.step])) setPv({ step: i });
-  }, [viewer]); // eslint-disable-line react-hooks/exhaustive-deps
+    const first = base.find((x) => marks.has(x));
+    if (first && !marks.has(now)) goTo(first);
+  }, []); // eslint-disable-line react-hooks/exhaustive-deps
   if (!t) return null;
   const reach = testReach(d, scope);
-  const now = base[Math.min(pv.step, base.length - 1)];
   const edit = (id: string) => {
     const st = useStore.getState();
-    st.setPv({ compare: false });
+    st.setPv({ compare: false, step: Math.max(0, stepAt(stepsOf(id), now)) });
     st.setVariant(id === 'a' ? null : id);
   };
   return (
@@ -322,8 +363,7 @@ export function Compare() {
         {t.variants.map((x, i) => {
           const cfg = resolveCfg(d, scope, x.id === 'a' ? null : x.id);
           const keys = x.id === 'a' ? [] : changedKeys(d, scope, x.id);
-          // a version can open differently, so its screens are matched by name
-          const steps = stepsFor(scope, cfg, viewer) as string[];
+          const steps = stepsOf(x.id);
           return (
             <div key={x.id} className="fs-col">
               <div className="fs-head">
@@ -337,7 +377,7 @@ export function Compare() {
               </div>
               <div className="fs-col-stage">
                 <Stage device={pv.device} theme={pv.theme} fit="contain" max={1}>
-                  <Flow cfg={cfg} scope={scope} viewer={viewer} cur={pv.cur} device={pv.device} step={Math.max(0, stepAt(steps, now))} onStep={(n) => setPv({ step: Math.max(0, stepAt(base, steps[n])) })} offers={offers} />
+                  <Flow cfg={cfg} scope={scope} viewer={viewer} cur={pv.cur} device={pv.device} step={Math.max(0, stepAt(steps, now))} onStep={(n) => goTo(steps[n])} offers={offers} />
                 </Stage>
               </div>
               {/* what this version changes, by part of the flow */}
@@ -345,7 +385,7 @@ export function Compare() {
                 {x.id === 'a' ? (
                   <li className="is-quiet">As it is now</li>
                 ) : keys.length ? (
-                  (['paywall', 'checkout', 'upgrade'] as const).map((p) => {
+                  (['paywall', 'checkout', 'success'] as const).map((p) => {
                     const mine = keys.filter((k) => part(k, x.id) === p);
                     if (!mine.length) return null;
                     return (
@@ -366,7 +406,8 @@ export function Compare() {
         })}
       </div>
       <div className="fs-foot">
-        <StepsHere marks={marks} />
+        <Steps steps={base} on={on} viewer={viewer} set={(i) => goTo(base[i])} marks={marks} variant />
+        {viewer !== 'anon' && paying(now) && <CardSwitch on={hasCard(viewer)} set={(x) => goTo('Checkout', { viewer: withCard(viewer, x) })} />}
       </div>
     </dialog>
   );

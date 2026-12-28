@@ -1,11 +1,11 @@
 import { useEffect, useState } from 'react';
 import { LAYOUT_NAMES, scopeName, type Layout, type PlanId, type Scope } from '../data';
-import { changes, get, getPlans, same, shortDate, testFor, useDraft, useStore, type Change, type Draft, type Viewer } from '../store';
+import { changes, get, getPlans, hasCard, isMember, same, shortDate, testFor, useDraft, useStore, viewerOn, withCard, type Change, type Draft, type Viewer } from '../store';
 import { memberOn, whereItShows } from '../focus';
 import { resolveCfg, stepAt, stepsFor } from '../preview/resolve';
 import { diffKeys, pickedFirst } from '../preview/spots';
 import { Pane, type Side } from './Pane';
-import { Bar, Steps, Who, onlyMembers } from './PreviewPanel';
+import { Bar, CardSwitch, Steps, Who, paying } from './PreviewPanel';
 import { plural } from './Overrides';
 import { cx, useCanEdit, useModal } from './Setting';
 
@@ -157,8 +157,8 @@ function Sides({ cur, list, a, b, back, onClose, children }: { cur?: Change; lis
     const v = test ? versionOf(s.d, scope) : null;
     return { ...s, v, cfg: resolveCfg(s.d, scope, v) };
   });
-  const viewer: Viewer = onlyMembers(scope) ? 'member' : view.viewer;
-  const plan = viewer === 'member' ? memberOn(sides[1].cfg, view.cur) : view.cur;
+  const viewer = viewerOn(scope, view.viewer);
+  const plan = isMember(viewer) ? memberOn(sides[1].cfg, view.cur) : view.cur;
 
   // go to the screen where the picked change shows
   const id = cur ? `${cur.where}|${cur.label}` : '';
@@ -212,6 +212,7 @@ function Sides({ cur, list, a, b, back, onClose, children }: { cur?: Change; lis
           </div>
           <div className="fs-foot">
             <Steps steps={base} on={on} viewer={viewer} set={(i) => setView((x) => ({ ...x, screen: base[i] }))} marks={marks} />
+            {viewer !== 'anon' && paying(base[on]) && <CardSwitch on={hasCard(viewer)} set={(x) => setView((y) => ({ ...y, viewer: withCard(viewer, x), screen: 'Checkout' }))} />}
           </div>
         </div>
       </div>

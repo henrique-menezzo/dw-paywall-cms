@@ -1,6 +1,6 @@
 import { INITIATORS, plan, type Badge, type Discount, type Display, type Layout, type Method, type PlanId, type Scope } from '../data';
 import { price, type Price } from '../price';
-import { get, getPlans, getStr, type Draft, type Viewer } from '../store';
+import { get, getPlans, getStr, hasCard, isMember, type Draft, type Viewer } from '../store';
 
 export type PlanView = {
   id: PlanId;
@@ -28,6 +28,8 @@ export type Cfg = {
   express: string;
   success: string;
   methods: Method[];
+  // the offer that can come after someone subscribes
+  upsell: boolean;
   up: { offerHeading: string; offerLabel: string; offerCta: string; cta: string; upgrading: string; success: string; credit: string; dueToday: string };
 };
 
@@ -66,6 +68,7 @@ export function resolveCfg(d: Draft, scope: Scope, v: string | null = null): Cfg
     express: s('checkout.express'),
     success: s('checkout.success'),
     methods: (get(d, scope, 'checkout.methods', v) as Method[]) ?? [],
+    upsell: get(d, scope, 'upgrade.offer', v) !== false,
     up: {
       offerHeading: s('upgrade.offerHeading'),
       offerLabel: s('upgrade.offerLabel'),
@@ -83,24 +86,24 @@ export function resolveCfg(d: Draft, scope: Scope, v: string | null = null): Cfg
 export const opensOn = (cfg: Cfg, shown: PlanView[]): PlanId | undefined => shown.find((p) => p.id === cfg.preselect)?.id ?? shown[0]?.id;
 
 // what a member on `cur` sees: only plans above theirs, and only the ones this entry point includes
-export const visiblePlans = (cfg: Cfg, viewer: Viewer, cur: PlanId) => (viewer !== 'member' ? cfg.plans : cfg.plans.filter((p) => plan(p.id).rank > plan(cur).rank));
+export const visiblePlans = (cfg: Cfg, viewer: Viewer, cur: PlanId) => (!isMember(viewer) ? cfg.plans : cfg.plans.filter((p) => plan(p.id).rank > plan(cur).rank));
 
-export type StepName = 'Offer card' | 'Profile' | 'Paywall' | 'Checkout' | 'Add card' | 'Success' | 'Upgrade' | 'Confirm' | 'Done';
+export type StepName = 'Offer card' | 'Profile' | 'Sign up' | 'Paywall' | 'Checkout' | 'Add card' | 'Success';
 // Paying always happens in the pop-up. The drawer only changes the first screen.
-// In the pop-up, anyone with a card on file (every member has one) gets plans and payment on one screen,
-// and another card is added on the screen after it.
+// With a card on file, plans and payment are one screen in the pop-up, and another card is added on the screen after it.
+// Without an account the site has people sign up: before the plans in the pop-up, after picking one in a drawer.
 export function stepsFor(scope: Scope, cfg: Cfg, viewer: Viewer): StepName[] {
   if (scope === 'profile') return ['Profile'];
-  const first: StepName[] = cfg.layout === 'modal' ? [] : ['Paywall'];
-  if (scope === 'manageMembershipOffer') return ['Offer card', ...first, 'Confirm', 'Add card', 'Done'];
-  if (viewer === 'member') return [...first, 'Confirm', 'Add card', 'Done'];
-  if (viewer === 'saved') return [...first, 'Checkout', 'Add card', 'Success', 'Upgrade'];
-  return ['Paywall', 'Checkout', 'Success', 'Upgrade'];
+  const modal = cfg.layout === 'modal';
+  if (viewer === 'anon') return modal ? ['Sign up', 'Paywall', 'Checkout', 'Success'] : ['Paywall', 'Sign up', 'Checkout', 'Success'];
+  const first: StepName[] = scope === 'manageMembershipOffer' ? ['Offer card'] : [];
+  if (!hasCard(viewer)) return [...first, 'Paywall', 'Checkout', 'Success'];
+  return [...first, ...(modal ? [] : (['Paywall'] as StepName[])), 'Checkout', 'Add card', 'Success'];
 }
 // where a screen is in the flow. With no paywall of its own, it's the screen that has the plans
 export function stepAt(steps: string[], name: string): number {
   const i = steps.indexOf(name);
-  return i >= 0 || name !== 'Paywall' ? i : steps.findIndex((s) => s === 'Checkout' || s === 'Confirm');
+  return i >= 0 || name !== 'Paywall' ? i : steps.indexOf('Checkout');
 }
 
 export const behindFor = (scope: Scope) => (scope === 'default' ? 'video' : scope === 'profile' ? 'account' : INITIATORS.find((i) => i.id === scope)!.behind);

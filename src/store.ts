@@ -33,11 +33,17 @@ import {
 export type Draft = { defaults: Values; overrides: Record<string, Values>; tests: Test[]; offers: OfferCard[] };
 export type Route = 'hub' | 'overview' | 'editor';
 export type Tab = 'entry' | 'discounts' | 'tests';
-export type Panel = 'offer' | 'paywall' | 'plans' | 'checkout' | 'upgrade';
+export type Panel = 'offer' | 'paywall' | 'plans' | 'checkout' | 'success';
 export const defaultPanel = (s: Scope): Panel => (s === 'manageMembershipOffer' ? 'offer' : s === 'profile' ? 'plans' : 'paywall');
-export const panelsFor = (s: Scope): Panel[] => (s === 'profile' ? ['plans'] : s === 'manageMembershipOffer' ? ['offer', 'paywall', 'upgrade'] : ['paywall', 'checkout', 'upgrade']);
-// saved = signed in, no paid plan, with a card on file
-export type Viewer = 'new' | 'saved' | 'member';
+export const panelsFor = (s: Scope): Panel[] => (s === 'profile' ? ['plans'] : s === 'manageMembershipOffer' ? ['offer', 'paywall', 'checkout', 'success'] : ['paywall', 'checkout', 'success']);
+// who the preview is on. anon = no account. new and saved = free account, without and with a card on file.
+// nocard and member = paid plan, without and with a card on file
+export type Viewer = 'anon' | 'new' | 'saved' | 'nocard' | 'member';
+export const isMember = (v: Viewer) => v === 'member' || v === 'nocard';
+export const hasCard = (v: Viewer) => v === 'member' || v === 'saved';
+export const withCard = (v: Viewer, on: boolean): Viewer => (isMember(v) ? (on ? 'member' : 'nocard') : on ? 'saved' : 'new');
+// Manage Membership and Profile are only for members
+export const viewerOn = (s: Scope, v: Viewer): Viewer => (s === 'profile' ? 'member' : s === 'manageMembershipOffer' && !isMember(v) ? 'member' : v);
 export type Device = 'mobile' | 'desktop';
 export type Theme = 'light' | 'dark';
 export type Pv = { viewer: Viewer; cur: PlanId; device: Device; theme: Theme; step: number; full: boolean; compare: boolean; diff: string | null };
@@ -105,22 +111,22 @@ export const skipOnPaywall = (d: Draft, scope: Scope, v: string | null = null) =
 // the tab a setting lives on. Close links show on the paywall, so they're edited there.
 export function panelFor(d: Draft, scope: Scope, k: string, v: string | null = null): Panel {
   if (scope === 'profile') return 'plans';
-  if (k === 'checkout.dismiss') return skipOnPaywall(d, scope, v) ? 'paywall' : 'upgrade';
+  if (k === 'checkout.dismiss') return skipOnPaywall(d, scope, v) ? 'paywall' : 'success';
   if (k.startsWith('plan') || k.startsWith('paywall.') || k.startsWith('rollout.') || k === 'checkout.freeMember') return 'paywall';
-  return k.startsWith('checkout.') ? 'checkout' : 'upgrade';
+  // the message, and the offer that can come with it
+  return k === 'checkout.success' || k === 'upgrade.success' || k.startsWith('upgrade.offer') ? 'success' : 'checkout';
 }
 // the screen in the preview that goes with each tab
-export const stepForPanel = (p: Panel, viewer: Viewer) =>
-  p === 'offer' ? 'Offer card' : p === 'plans' ? 'Profile' : p === 'paywall' ? 'Paywall' : p === 'checkout' ? 'Checkout' : viewer === 'member' ? 'Confirm' : 'Success';
+export const stepForPanel = (p: Panel) => ({ offer: 'Offer card', plans: 'Profile', paywall: 'Paywall', checkout: 'Checkout', success: 'Success' })[p];
 
 // ---------- reading a value ----------
 export const testFor = (d: Draft, scope: Scope) => d.tests.find((t) => t.scope === scope && t.status !== 'ended');
 const variantValues = (d: Draft, scope: Scope, v: string | null): Values | undefined => (v ? testFor(d, scope)?.variants.find((x) => x.id === v)?.values : undefined);
 export const versionChanges = (d: Draft, scope: Scope, v: string) => Object.keys(variantValues(d, scope, v) ?? {}).length;
-// the parts of the flow a version changes, in order: Paywall, Checkout, Upgrade
+// the parts of the flow a version changes, in order: Paywall, Checkout, Success
 export function versionParts(d: Draft, scope: Scope, v: string): string[] {
   const hit = new Set(Object.keys(variantValues(d, scope, v) ?? {}).map((k) => panelFor(d, scope, k, v)));
-  return (['paywall', 'checkout', 'upgrade'] as Panel[]).filter((p) => hit.has(p)).map((p) => cap(p));
+  return (['paywall', 'checkout', 'success'] as Panel[]).filter((p) => hit.has(p)).map((p) => cap(p));
 }
 // how much of everyone the test reaches: with the pop-up, only the people it's shown to
 export const testReach = (d: Draft, scope: Scope) => (get(d, scope, 'paywall.layout') === 'modal' ? Number(get(d, scope, 'rollout.traffic')) : 100);
@@ -325,6 +331,8 @@ type State = Draft & {
 };
 
 export const params = new URLSearchParams(location.search);
+// Success used to be called Upgrade, and links to it are still around
+const edit = (params.get('edit') === 'upgrade' ? 'success' : params.get('edit')) as Panel;
 function fromHash(): { route: Route; scope: Scope } {
   const m = location.hash.match(/paywall(?:\/([\w]+))?/);
   if (!m) return { route: 'hub', scope: 'default' };
@@ -438,12 +446,12 @@ export const useStore = create<State>((set, getS) => {
     route: h.route,
     scope: h.scope,
     tab: (params.get('tab') as Tab) ?? 'entry',
-    panel: panelsFor(h.scope).includes(params.get('edit') as Panel) ? (params.get('edit') as Panel) : defaultPanel(h.scope),
+    panel: panelsFor(h.scope).includes(edit) ? edit : defaultPanel(h.scope),
     variant: params.get('v'),
     openPlan: (params.get('plan') as PlanId) ?? null,
     openOffer: params.get('offer') ?? 'mm1',
     pv: {
-      viewer: (params.get('viewer') as Viewer) ?? 'new',
+      viewer: (['anon', 'new', 'saved', 'nocard', 'member'] as Viewer[]).find((v) => v === params.get('viewer')) ?? 'new',
       cur: (params.get('cur') as PlanId) ?? 'insider',
       device: (params.get('device') as Device) ?? 'mobile',
       theme: params.get('theme') === 'dark' ? 'dark' : 'light',
@@ -465,7 +473,7 @@ export const useStore = create<State>((set, getS) => {
       location.hash = route === 'hub' ? '/lifecycle-management' : route === 'overview' ? '/lifecycle-management/paywall' : `/lifecycle-management/paywall/${scope}`;
       window.scrollTo(0, 0);
       const s = getS();
-      const viewer = scope === 'manageMembershipOffer' ? 'member' : s.pv.viewer === 'member' && s.scope === 'manageMembershipOffer' ? 'new' : s.pv.viewer;
+      const viewer = scope === 'manageMembershipOffer' ? 'member' : isMember(s.pv.viewer) && s.scope === 'manageMembershipOffer' ? 'new' : s.pv.viewer;
       const cur = scope === 'manageMembershipOffer' && s.pv.cur === 'all_access' ? 'insider' : s.pv.cur;
       const panel = scope !== 'manageMembershipOffer' && s.route === 'editor' && panelsFor(scope).includes(s.panel) && s.panel !== 'offer' ? s.panel : defaultPanel(scope);
       set({ route, scope, panel, variant: null, openPlan: null, testOpen: false, pv: { ...s.pv, viewer, cur, step: 0, compare: false, full: false, diff: null } });
@@ -718,7 +726,7 @@ useStore.subscribe((s) => {
     if (s.variant) q.set('v', s.variant);
     if (s.openPlan) q.set('plan', s.openPlan);
     if (s.pv.viewer !== 'new') q.set('viewer', s.pv.viewer);
-    if (s.pv.viewer === 'member') q.set('cur', s.pv.cur);
+    if (isMember(s.pv.viewer)) q.set('cur', s.pv.cur);
     if (s.pv.step) q.set('step', String(s.pv.step));
     if (s.pv.full) q.set('full', '1');
     if (s.pv.compare) q.set('compare', '1');

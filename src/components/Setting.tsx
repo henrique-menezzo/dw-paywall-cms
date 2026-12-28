@@ -180,10 +180,11 @@ export function Text({ value, set, placeholder, area }: { value: Value; set: (x:
   return <input id={id} className="i" value={(value as string) ?? ''} placeholder={placeholder} onChange={(e) => set(e.target.value)} />;
 }
 
-export function Toggle({ on, set, label, name }: { on: boolean; set: (x: boolean) => void; label?: string; name?: string }) {
+// free = it only changes the preview, so people who can't edit can use it too
+export function Toggle({ on, set, label, name, free }: { on: boolean; set: (x: boolean) => void; label?: string; name?: string; free?: boolean }) {
   const canEdit = useCanEdit();
   return (
-    <button type="button" role="switch" disabled={!canEdit} aria-checked={on} aria-label={label ? undefined : name} className={cx('tg', on && 'is-on')} onClick={() => set(!on)}>
+    <button type="button" role="switch" disabled={!canEdit && !free} aria-checked={on} aria-label={label ? undefined : name} className={cx('tg', on && 'is-on')} onClick={() => set(!on)}>
       <span className="tg-track">
         <span className="tg-knob" />
       </span>

@@ -77,7 +77,7 @@ export const scopeName = (s: Scope) => (s === 'default' ? 'Default' : s === 'pro
 
 // ---------- settings ----------
 // One flat key per setting. Plan settings are plan.<id>.<field>.
-export type Section = 'rollout' | 'paywall' | 'plans' | 'checkout' | 'upgrade';
+export type Section = 'rollout' | 'paywall' | 'plans' | 'checkout' | 'success';
 // modal = native checkout in a pop-up. drawer = native checkout off, the old paywall that comes up from the bottom
 // split = the drawer articles use today: text on the left, plans on the right
 export type Layout = 'modal' | 'drawer' | 'split';
@@ -96,16 +96,17 @@ export const FIELDS: Record<string, FieldDef> = {
   'checkout.dismiss': { label: 'Close link for members', section: 'checkout', help: 'Members who don’t want to upgrade.' },
   'checkout.freeMember': { label: 'Close link', section: 'checkout', help: 'People without a paid plan.' },
   'checkout.express': { label: 'Apple Pay and Google Pay heading', section: 'checkout' },
-  'checkout.success': { label: 'Success message', section: 'checkout' },
+  'checkout.success': { label: 'Message after subscribing', section: 'success' },
   'checkout.methods': { label: 'Payment methods', section: 'checkout' },
-  'upgrade.offerHeading': { label: 'Offer heading', section: 'upgrade' },
-  'upgrade.offerLabel': { label: 'Offer plan label', section: 'upgrade' },
-  'upgrade.offerCta': { label: 'Offer button', section: 'upgrade' },
-  'upgrade.cta': { label: 'Upgrade button', section: 'upgrade' },
-  'upgrade.upgrading': { label: 'While upgrading', section: 'upgrade' },
-  'upgrade.success': { label: 'When it’s done', section: 'upgrade' },
-  'upgrade.credit': { label: 'Credit line', section: 'upgrade' },
-  'upgrade.dueToday': { label: 'Due today line', section: 'upgrade' },
+  'upgrade.offer': { label: 'Upsell', section: 'success' },
+  'upgrade.offerHeading': { label: 'Upsell heading', section: 'success' },
+  'upgrade.offerLabel': { label: 'Upsell plan label', section: 'success' },
+  'upgrade.offerCta': { label: 'Upsell button', section: 'success' },
+  'upgrade.cta': { label: 'Upgrade button', section: 'checkout' },
+  'upgrade.upgrading': { label: 'While upgrading', section: 'checkout' },
+  'upgrade.success': { label: 'Message after upgrading', section: 'success' },
+  'upgrade.credit': { label: 'Credit line', section: 'checkout' },
+  'upgrade.dueToday': { label: 'Due today line', section: 'checkout' },
 };
 export const PLAN_FIELDS: Record<string, string> = {
   title: 'title',
@@ -132,7 +133,7 @@ export const SECTION_NAMES: Record<Section, string> = {
   paywall: 'Paywall',
   plans: 'Plans',
   checkout: 'Checkout',
-  upgrade: 'Upgrade',
+  success: 'Success',
 };
 // Profile only has plans and discounts
 export const profileAllows = (key: string) => key === 'plans.list' || /^plan\.\w+\.(discount|discountBadge)$/.test(key);
@@ -171,6 +172,7 @@ export const DEFAULTS: Values = {
   'checkout.express': 'Express Checkout',
   'checkout.success': 'Welcome to The Daily Wire',
   'checkout.methods': ['card', 'apple', 'google'],
+  'upgrade.offer': true,
   'upgrade.offerHeading': 'Last chance: Upgrade for {discount}',
   'upgrade.offerLabel': '{plan} Special Offer',
   'upgrade.offerCta': 'Upgrade Now',

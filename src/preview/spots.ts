@@ -1,6 +1,6 @@
 import { useEffect, type RefObject } from 'react';
 import { PLANS, type PlanId, type Scope } from '../data';
-import { get, same, type Draft, type Viewer } from '../store';
+import { get, isMember, same, type Draft, type Viewer } from '../store';
 import { opensOn, planView, visiblePlans, type Cfg } from './resolve';
 
 // Which setting each line of text in the preview comes from. The editor uses it to open a field on click,
@@ -34,7 +34,7 @@ export function spotsFor(d: Draft, scope: Scope, v: string | null, viewer: Viewe
     if (p.cta) add(`plan.${id}.cta`, p.cta, id);
   }
   // members see the upgrade title when there is one
-  if (viewer === 'member') out.sort((a, b) => Number(b.key === 'paywall.upgradeTitle') - Number(a.key === 'paywall.upgradeTitle'));
+  if (isMember(viewer)) out.sort((a, b) => Number(b.key === 'paywall.upgradeTitle') - Number(a.key === 'paywall.upgradeTitle'));
   return out;
 }
 
@@ -81,7 +81,7 @@ export function tintChanges(stage: HTMLElement, spots: Spot[], keys: Set<string>
   }
   plans.forEach((id) => mark(`[data-plan="${id}"]`, `plan.${id}`));
   offers.forEach((id) => mark(`[data-offer="${id}"]`, `offer.${id}`));
-  if (keys.has('checkout.methods')) mark('[data-hl="checkout.methods"]', 'checkout.methods');
+  for (const k of ['checkout.methods', 'upgrade.offer']) if (keys.has(k)) mark(`[data-hl="${k}"]`, k);
   const mine = spots.filter((s) => keys.has(s.key));
   lines(stage, `${TEXT}, button`, (el, t) => {
     const hit = mine.find((s) => s.re.test(t));
