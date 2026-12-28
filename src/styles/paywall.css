@@ -1481,7 +1481,7 @@ code {
 }
 .md-box {
   position: relative;
-  width: min(520px, calc(100vw - 32px));
+  width: min(560px, calc(100vw - 32px));
   max-height: 90vh;
   overflow: auto;
   display: flex;
@@ -1533,15 +1533,32 @@ code {
 }
 .vrow {
   display: grid;
-  grid-template-columns: 8px minmax(0, 1fr) 84px 104px 32px;
+  grid-template-columns: 8px minmax(0, 1fr) 136px 78px;
   align-items: center;
   gap: 10px;
 }
-.vrow b {
+.vrows.has-x .vrow {
+  grid-template-columns: 8px minmax(0, 1fr) 136px 78px 32px;
+}
+.vrows.has-share .vrow {
+  grid-template-columns: 8px minmax(0, 1fr) 136px 78px 76px;
+}
+.vrows.has-share.has-x .vrow {
+  grid-template-columns: 8px minmax(0, 1fr) 132px 78px 76px 28px;
+  gap: 8px;
+}
+.vrow.is-head {
+  font-size: 12px;
+  line-height: 16px;
+  color: var(--soft);
+}
+.vrow .pct {
+  width: 100%;
+}
+.vnow {
   padding-left: 13px;
   font-size: 15px;
-  font-weight: 600;
-  color: var(--ink);
+  color: var(--ink-2);
 }
 .vrow small {
   font-size: 13px;
@@ -1931,7 +1948,7 @@ button.ver:hover {
 }
 .fs-what {
   flex-shrink: 0;
-  height: 82px;
+  height: 96px;
   overflow: auto;
   margin-top: 12px;
   padding: 10px 12px;

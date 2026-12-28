@@ -2,7 +2,7 @@ import { useEffect, useRef, type MouseEvent, type ReactNode } from 'react';
 import { faArrowLeft, faDesktop, faExpand, faMobileScreen, faMoon, faSun } from '@fortawesome/free-solid-svg-icons';
 import { Fa } from './Icon';
 import { cx, Seg, useCanEdit, useModal } from './Setting';
-import { MEMBER_PLANS, fieldLabel, plan, scopeName, type PlanId, type Scope } from '../data';
+import { MEMBER_PLANS, PLAN_FIELDS, fieldLabel, plan, scopeName, type PlanId, type Scope } from '../data';
 import { changedKeys, get, getPlans, ofEveryone, panelFor, parentValue, show, stepForPanel, testFor, testReach, useDraft, useStore, type Draft, type Panel, type Viewer } from '../store';
 import { ALL, openField, screensOf } from '../focus';
 import { Flow, Stage } from '../preview/Flow';
@@ -271,6 +271,21 @@ export function FullPreview() {
 
 const PART_NAMES: Record<string, string> = { paywall: 'Paywall', checkout: 'Checkout', upgrade: 'Upgrade' };
 
+// the same change on several plans reads as one
+function inFewWords(keys: string[], value: (k: string) => string): string[] {
+  const field = (k: string) => (k.startsWith('plan.') ? k.split('.')[2] : '');
+  const twins = (k: string) => keys.filter((o) => field(k) && field(o) === field(k) && value(o) === value(k));
+  return [
+    ...new Set(
+      keys.map((k) => {
+        const n = twins(k).length;
+        const f = PLAN_FIELDS[field(k)];
+        return n > 1 ? `${f[0].toUpperCase()}${f.slice(1)} on ${n} plans: ${value(k)}` : `${fieldLabel(k)}: ${value(k)}`;
+      }),
+    ),
+  ];
+}
+
 // every version of the test side by side, on the same screen, viewer and device
 export function Compare() {
   const { d, scope, t, pv, viewer } = useView();
@@ -334,10 +349,8 @@ export function Compare() {
                     return (
                       <li key={p}>
                         <b>{PART_NAMES[p]}</b>
-                        {mine.map((k) => (
-                          <span key={k}>
-                            {fieldLabel(k)}: {show(get(d, scope, k, x.id), k)}
-                          </span>
+                        {inFewWords(mine, (k) => show(get(d, scope, k, x.id), k)).map((line) => (
+                          <span key={line}>{line}</span>
                         ))}
                       </li>
                     );

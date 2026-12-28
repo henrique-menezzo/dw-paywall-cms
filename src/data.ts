@@ -277,16 +277,18 @@ export const SEED_TESTS: Test[] = [
   {
     id: 't1',
     scope: 'episode',
-    name: 'New flow',
+    name: 'Old flow vs new flow',
     status: 'live',
     started: 'Dec 1, 2026',
     variants: [
-      { id: 'a', name: 'Original', split: 50, values: {} },
+      { id: 'a', name: 'Old flow', split: 34, values: {} },
+      { id: 'b', name: 'New flow 1', split: 33, values: { 'paywall.layout': 'modal' } },
       {
-        id: 'b',
-        name: 'New flow',
-        split: 50,
+        id: 'c',
+        name: 'New flow 2',
+        split: 33,
         values: {
+          'paywall.layout': 'modal',
           'plan.insider.display': 'charm',
           'plan.insider_plus.display': 'charm',
           'plan.all_access.display': 'charm',
@@ -297,8 +299,8 @@ export const SEED_TESTS: Test[] = [
     ],
   },
 ];
-// the tested entry point is still being rolled out, so the versions share the 50% who get the pop-up
-export const SEED_TEST_OVERRIDES: Partial<Record<Scope, Values>> = { episode: { 'rollout.traffic': 50 } };
+// in the sample test Episode still opens the drawer, and the pop-up is what's being tried against it
+export const SEED_TEST_OVERRIDES: Partial<Record<Scope, Values>> = { episode: { 'paywall.layout': 'drawer' } };
 
 // V1 (the root link) edits and publishes. V2 (/v2/) adds the A/B tests.
 export const AB = document.documentElement.dataset.edition === '2';

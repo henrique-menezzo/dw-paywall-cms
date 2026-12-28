@@ -10,7 +10,7 @@ import { PreviewPanel } from '../components/PreviewPanel';
 import { PublishButton } from '../components/Publish';
 import { AB, INITIATORS, LAYOUT_NAMES, initiator, scopeName, type InitiatorId, type Layout, type Method, type Scope } from '../data';
 import { openField, showField } from '../focus';
-import { changedKeys, dayTime, getStr, ofEveryone, panelFor, panelsFor, scheduledIn, skipOnPaywall, stepForPanel, testFor, testReach, versionChanges, versionParts, useDraft, useStore, type Panel, type Viewer } from '../store';
+import { changedKeys, dayTime, get, getStr, ofEveryone, panelFor, panelsFor, scheduledIn, skipOnPaywall, stepForPanel, testFor, testReach, versionChanges, versionParts, useDraft, useStore, type Panel, type Viewer } from '../store';
 import { resolveCfg, stepAt, stepsFor } from '../preview/resolve';
 
 const PANEL_NAMES: Record<Panel, string> = { offer: 'Offer card', paywall: 'Paywall', plans: 'Plans', checkout: 'Checkout', upgrade: 'Upgrade' };
@@ -182,7 +182,7 @@ function TestCard({ scope }: { scope: InitiatorId }) {
           </button>
         }
       >
-        <p className="t-sub">Try another version of the full flow, from the paywall to the upgrade.</p>
+        <p className="t-sub">Try the old flow against one or more new ones, from the paywall to the upgrade.</p>
       </Card>
     ) : null;
   const cur = variant ?? 'a';
@@ -213,7 +213,10 @@ function TestCard({ scope }: { scope: InitiatorId }) {
               <i className="vdot" />
               <span className="ver-name">
                 {v.name}
-                <small>{v.id === 'a' ? 'As it is now' : n ? `${plural(n, 'change')} in ${versionParts(d, scope, v.id).join(', ')}` : 'No changes yet'}</small>
+                <small>
+                  {LAYOUT_NAMES[get(d, scope, 'paywall.layout', v.id === 'a' ? null : v.id) as Layout]} ·{' '}
+                  {v.id === 'a' ? 'as it is now' : n ? `${plural(n, 'change')} in ${versionParts(d, scope, v.id).join(', ')}` : 'no changes yet'}
+                </small>
               </span>
               <span className="ver-split">{ofEveryone(v.split, reach)}%</span>
             </button>

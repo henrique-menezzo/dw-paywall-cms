@@ -1,9 +1,9 @@
 import { useState } from 'react';
-import { faXmark } from '@fortawesome/free-solid-svg-icons';
+import { faChevronDown, faXmark } from '@fortawesome/free-solid-svg-icons';
 import { Fa } from './Icon';
 import { Plain, Toggle, cx, useModal } from './Setting';
-import { ofEveryone, testFor, testReach, versionChanges, useDraft, useStore } from '../store';
-import type { InitiatorId } from '../data';
+import { get, ofEveryone, same, testFor, testReach, versionChanges, useDraft, useStore } from '../store';
+import { LAYOUT_NAMES, type InitiatorId, type Layout } from '../data';
 
 export function TestDialog({ scope }: { scope: InitiatorId }) {
   const d = useDraft();
@@ -16,6 +16,7 @@ export function TestDialog({ scope }: { scope: InitiatorId }) {
   const removeVariant = useStore((s) => s.removeVariant);
   const endTest = useStore((s) => s.endTest);
   const deleteTest = useStore((s) => s.deleteTest);
+  const setVariant = useStore((s) => s.setVariant);
   const say = useStore((s) => s.say);
   const [ending, setEnding] = useState(false);
   const [keep, setKeep] = useState('a');
@@ -24,6 +25,19 @@ export function TestDialog({ scope }: { scope: InitiatorId }) {
   const reach = testReach(d, scope);
   const total = t.variants.reduce((a, v) => a + v.split, 0);
   const running = t.status === 'live' && !!t.started;
+  // the old flow against new ones: each version can open its own way
+  const now = get(d, scope, 'paywall.layout') as Layout;
+  const opensAs = (id: string, l: Layout) => {
+    editTest(t.id, {
+      variants: t.variants.map((v) => {
+        if (v.id !== id) return v;
+        const { 'paywall.layout': _, ...rest } = v.values;
+        return { ...v, values: same(l, now) ? rest : { ...rest, 'paywall.layout': l } };
+      }),
+    });
+    // the preview behind follows
+    setVariant(id);
+  };
   const rename = (id: string, name: string) => editTest(t.id, { variants: t.variants.map((v) => (v.id === id ? { ...v, name } : v)) });
   return (
     <dialog className="md" {...modal} aria-labelledby="md-t">
@@ -88,22 +102,43 @@ export function TestDialog({ scope }: { scope: InitiatorId }) {
                   <i key={v.id} className={`is-v${i}`} style={{ width: `${(v.split / Math.max(total, 100)) * 100}%` }} />
                 ))}
               </div>
-              <div className="vrows">
+              <div className={cx('vrows', reach < 100 && 'has-share', t.variants.length > 2 && 'has-x')}>
+                <div className="vrow is-head" aria-hidden>
+                  <i />
+                  <span>Version</span>
+                  <span>Opens as</span>
+                  <span>Share</span>
+                  {reach < 100 && <span>Of everyone</span>}
+                </div>
                 {t.variants.map((v, i) => (
                   <div key={v.id} className="vrow">
                     <i className={`vdot is-v${i}`} />
-                    {v.id === 'a' ? <b>Original</b> : <input className="i" value={v.name} onChange={(e) => rename(v.id, e.target.value)} aria-label="Version name" />}
+                    <input className="i" value={v.name} onChange={(e) => rename(v.id, e.target.value)} aria-label="Version name" />
+                    {v.id === 'a' ? (
+                      <span className="vnow" title="What this entry point opens today">
+                        {LAYOUT_NAMES[now]}
+                      </span>
+                    ) : (
+                      <label className="sel">
+                        <select value={(v.values['paywall.layout'] as Layout) ?? now} onChange={(e) => opensAs(v.id, e.target.value as Layout)} aria-label={`${v.name} opens as`}>
+                          {(Object.keys(LAYOUT_NAMES) as Layout[]).map((l) => (
+                            <option key={l} value={l}>
+                              {LAYOUT_NAMES[l]}
+                            </option>
+                          ))}
+                        </select>
+                        <Fa icon={faChevronDown} size={11} />
+                      </label>
+                    )}
                     <span className="pct">
                       <input className="i" type="number" min={0} max={100} value={v.split} onChange={(e) => setSplit(v.id, Number(e.target.value))} aria-label={`${v.name} share`} />
                       <i>%</i>
                     </span>
-                    <small>{ofEveryone(v.split, reach)}% of everyone</small>
-                    {v.id !== 'a' && t.variants.length > 2 ? (
+                    {reach < 100 && <small>{ofEveryone(v.split, reach)}%</small>}
+                    {v.id !== 'a' && t.variants.length > 2 && (
                       <button type="button" className="icon-btn" aria-label={`Remove ${v.name}`} onClick={() => removeVariant(v.id)}>
                         <Fa icon={faXmark} size={12} />
                       </button>
-                    ) : (
-                      <span className="icon-btn is-empty" />
                     )}
                   </div>
                 ))}
