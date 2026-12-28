@@ -3,7 +3,7 @@ import { Fa } from './Icon';
 import { MEMBER_PLANS, PLANS, plan, type Discount, type OfferCard, type PlanId } from '../data';
 import { money } from '../price';
 import { get, useDraft, useStore } from '../store';
-import { Card, Chips, cx, Plain, Seg, Text, Toggle, useCanEdit } from './Setting';
+import { BadgeColors, Card, Chips, cx, Plain, Text, Toggle, useCanEdit } from './Setting';
 
 const B = import.meta.env.BASE_URL + 'img/';
 const src = (img: string) => (img.startsWith('img/') ? B + img.slice(4) : img);
@@ -89,15 +89,9 @@ function OfferEditor({ o, onBack, many }: { o: OfferCard; onBack: () => void; ma
       <Card title="Text">
       <Plain label="Badge">
         <div className="badge-ctl">
-          <Seg
+          <BadgeColors
             value={o.badge.show ? o.badge.style : 'none'}
             set={(st) => e({ badge: st === 'none' ? { ...o.badge, show: false } : { show: true, style: st, text: o.badge.text || 'SPECIAL OFFER' } })}
-            options={[
-              { value: 'none', label: 'None' },
-              { value: 'default', label: <em className="dw-badge is-default">Grey</em> },
-              { value: 'red', label: <em className="dw-badge is-red">Red</em> },
-              { value: 'inverse', label: <em className="dw-badge is-inverse">Black</em> },
-            ]}
           />
           {o.badge.show && <input className="i" value={o.badge.text} onChange={(ev) => e({ badge: { ...o.badge, text: ev.target.value.toUpperCase() } })} />}
         </div>

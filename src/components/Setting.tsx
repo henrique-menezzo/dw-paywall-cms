@@ -225,20 +225,33 @@ export function Methods({ value, set }: { value: Method[]; set: (x: Method[]) =>
   return <Chips value={value} set={set} options={(['card', 'apple', 'google'] as Method[]).map((m) => ({ value: m, label: METHOD_NAMES[m] }))} />;
 }
 
-export function BadgeCtl({ value, set }: { value: Badge; set: (x: Badge) => void }) {
-  const b = value ?? { style: 'none', text: '' };
+// The colors look the way they do in the preview. The black badge is the one that turns white in dark mode.
+export const useDark = () => useStore((s) => s.pv.theme === 'dark');
+export function BadgeColors({ value, set }: { value: BadgeStyle; set: (x: BadgeStyle) => void }) {
+  const dark = useDark();
   return (
-    <div className="badge-ctl">
+    <>
       <Seg<BadgeStyle>
-        value={b.style}
-        set={(style) => set({ style, text: style === 'none' ? '' : b.text || 'MOST POPULAR' })}
+        className={cx('is-badges', dark && 'is-dark')}
+        value={value}
+        set={set}
         options={[
           { value: 'none', label: 'None' },
           { value: 'default', label: <em className="dw-badge is-default">Grey</em> },
           { value: 'red', label: <em className="dw-badge is-red">Red</em> },
-          { value: 'inverse', label: <em className="dw-badge is-inverse">Black</em> },
+          { value: 'inverse', label: <em className="dw-badge is-inverse">{dark ? 'White' : 'Black'}</em> },
         ]}
       />
+      {value === 'inverse' && <p className="f-hint">{dark ? 'Black in light mode.' : 'White in dark mode.'}</p>}
+    </>
+  );
+}
+
+export function BadgeCtl({ value, set }: { value: Badge; set: (x: Badge) => void }) {
+  const b = value ?? { style: 'none', text: '' };
+  return (
+    <div className="badge-ctl">
+      <BadgeColors value={b.style} set={(style) => set({ style, text: style === 'none' ? '' : b.text || 'MOST POPULAR' })} />
       {b.style !== 'none' && <input className="i" value={b.text} placeholder="Badge text" onChange={(e) => set({ ...b, text: e.target.value.toUpperCase() })} />}
     </div>
   );

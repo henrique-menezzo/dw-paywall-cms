@@ -829,6 +829,25 @@ code {
   font-size: 10px;
   line-height: 12px;
 }
+/* badge colors on the background they get in the preview */
+.panel .seg.is-dark {
+  background: #151515;
+}
+.seg.is-dark button,
+.seg.is-dark button:hover {
+  color: #fafafa;
+}
+.seg.is-dark button.is-on {
+  background: #474747;
+}
+.seg.is-dark .dw-badge.is-inverse {
+  background: #fafafa;
+  color: #0a0909;
+}
+.seg.is-dark .dw-badge.is-default {
+  background: #292929;
+  color: #fafafa;
+}
 
 .chips {
   display: flex;
@@ -950,18 +969,14 @@ code {
   background: var(--fill);
   transition: opacity 0.15s;
 }
-.f.is-changed .pl-row:not(.is-rest) {
+.f.is-changed .pl-row {
   background: var(--chg-tint);
 }
-.f.is-changed.in-variant .pl-row:not(.is-rest) {
+.f.is-changed.in-variant .pl-row {
   background: var(--var-tint);
 }
 .pl-row.is-drag {
   opacity: 0.4;
-}
-.pl-row.is-rest {
-  padding-left: 12px;
-  background: transparent;
 }
 .pl-grip {
   width: 24px;
@@ -1022,9 +1037,13 @@ code {
 .pl-tag.is-inverse {
   background: #0a0909;
 }
-.pl-row.is-rest .pl-name,
-.pl-row.is-rest .pl-price {
-  color: var(--soft);
+/* white only shows on the dark card it's on in the preview */
+.pl-tag.is-dark.is-inverse {
+  width: 16px;
+  height: 12px;
+  padding: 3px;
+  border-radius: 3px;
+  background: linear-gradient(#fff, #fff) content-box, #151515;
 }
 .pl-price {
   font-size: 14px;
@@ -1034,17 +1053,84 @@ code {
 .pl-chev {
   color: #b8b8b8;
 }
-.pl-add {
+/* add a plan: one button, and a list with the price of each */
+.pm {
+  position: relative;
+}
+.pm-btn {
   display: flex;
-  flex-wrap: wrap;
   align-items: center;
-  gap: 4px 14px;
-  margin-top: 4px;
-  font-size: 13px;
+  gap: 10px;
+  width: 100%;
+  height: 40px;
+  padding: 0 12px;
+  border-radius: 10px;
+  font-size: 14px;
+  font-weight: 600;
+  color: var(--ink);
+}
+.pm-btn:hover,
+.pm-btn[aria-expanded='true'] {
+  background: var(--fill);
+}
+.pm-chev {
+  margin-left: auto;
+  color: var(--muted);
+}
+.pm-menu {
+  position: absolute;
+  top: calc(100% + 4px);
+  left: 0;
+  right: 0;
+  z-index: 40;
+  max-height: min(480px, calc(100vh - 200px));
+  overflow: auto;
+  padding: 6px;
+  border-radius: 12px;
+  background: #fff;
+  box-shadow: 0 10px 30px rgba(0, 0, 0, 0.16);
+  scroll-margin: 90px 0 24px;
+}
+.pm-menu h4 {
+  padding: 8px 10px 4px;
+  font-size: 12px;
+  line-height: 16px;
+  font-weight: 600;
   color: var(--soft);
 }
-.pl-add .link {
+.pm-menu > p {
+  padding: 2px 10px 10px;
   font-size: 13px;
+  line-height: 18px;
+  color: var(--soft);
+}
+.pm-row {
+  display: flex;
+  align-items: center;
+  gap: 2px;
+  padding-right: 4px;
+  border-radius: 8px;
+}
+.pm-row:hover,
+.pm-row:has(:focus-visible) {
+  background: var(--fill);
+}
+.pm-row > button:first-child {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-height: 40px;
+  padding: 0 8px 0 10px;
+  text-align: left;
+}
+.pm-row .pl-name {
+  padding: 6px 0;
+}
+.pm-row > :disabled .pl-name,
+.pm-row > :disabled .pl-price {
+  color: var(--soft);
 }
 .pl-thumb {
   flex-shrink: 0;
@@ -1077,8 +1163,21 @@ code {
 .pd-top .pd-head {
   margin-top: 0;
 }
+.pd-bar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+}
+.pd-saved {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 13px;
+  font-weight: 500;
+  color: var(--soft);
+}
 .back {
-  align-self: flex-start;
   display: inline-flex;
   align-items: center;
   gap: 6px;

@@ -161,7 +161,7 @@ function Split({ onEdit }: { onEdit?: (k: string) => void }) {
         <Pane
           key={i}
           side={s}
-          value={one && show(i ? get(d, scope, one, v) : parentValue(d, scope, one, v), one)}
+          value={one && show(i ? get(d, scope, one, v) : parentValue(d, scope, one, v), one, pv.theme === 'dark')}
           scope={scope}
           viewer={viewer}
           cur={pv.cur}
@@ -379,7 +379,7 @@ export function Compare() {
                     return (
                       <li key={p}>
                         <b>{PART_NAMES[p]}</b>
-                        {inFewWords(mine, (k) => show(get(d, scope, k, x.id), k)).map((line) => (
+                        {inFewWords(mine, (k) => show(get(d, scope, k, x.id), k, pv.theme === 'dark')).map((line) => (
                           <span key={line}>{line}</span>
                         ))}
                       </li>

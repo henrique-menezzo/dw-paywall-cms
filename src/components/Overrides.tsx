@@ -1,4 +1,4 @@
-import { cx, useCanEdit } from './Setting';
+import { cx, useCanEdit, useDark } from './Setting';
 import { fieldLabel, type Scope } from '../data';
 import { get, parentValue, show, useDraft, useStore } from '../store';
 import { ALL, openField, seeChange } from '../focus';
@@ -34,6 +34,7 @@ export function OverrideList({ scope, keys, v = null, onPick, onReset }: { scope
 export function OverridesCard({ scope, keys, v, vName }: { scope: Scope; keys: string[]; v: string | null; vName?: string }) {
   const d = useDraft();
   const diff = useStore((s) => s.pv.diff);
+  const dark = useDark();
   const reset = useStore((s) => s.reset);
   const resetAll = useStore((s) => s.resetAll);
   const canEdit = useCanEdit();
@@ -68,10 +69,10 @@ export function OverridesCard({ scope, keys, v, vName }: { scope: Scope; keys: s
       <ul className="ovr-rows">
         {keys.map((k) => {
           const on = diff === k;
-          const now = show(get(d, scope, k, v), k);
+          const now = show(get(d, scope, k, v), k, dark);
           return (
             <li key={k} className={cx(on && 'is-on')}>
-              <button type="button" aria-pressed={on} title={`${show(parentValue(d, scope, k, v), k)} → ${now}`} onClick={() => seeChange(k)}>
+              <button type="button" aria-pressed={on} title={`${show(parentValue(d, scope, k, v), k, dark)} → ${now}`} onClick={() => seeChange(k)}>
                 <b>{fieldLabel(k)}</b>
                 <span>{now}</span>
               </button>

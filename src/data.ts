@@ -241,6 +241,18 @@ export const SEED_OVERRIDES: Partial<Record<Scope, Values>> = {
   },
 };
 
+// ---------- saved plans ----------
+// A plan with its text, badge and price, kept to use again on any paywall. It's a copy: changing one never changes a paywall that used it.
+export const SAVED_FIELDS = Object.keys(PLAN_FIELDS);
+export type SavedPlan = { id: string; base: PlanId; values: Values };
+const savedFrom = (id: string, scope: Scope, base: PlanId): SavedPlan => ({
+  id,
+  base,
+  values: Object.fromEntries(SAVED_FIELDS.map((f) => [f, SEED_OVERRIDES[scope]?.[pk(base, f)] ?? DEFAULTS[pk(base, f)]])),
+});
+// the special plans already running today
+export const SEED_SAVED: SavedPlan[] = [savedFrom('sp1', 'movie', 'insider_plus'), savedFrom('sp2', 'movie', 'all_access'), savedFrom('sp3', 'article', 'insider_plus')];
+
 // ---------- Manage Membership offer cards ----------
 export type OfferCard = {
   id: string;

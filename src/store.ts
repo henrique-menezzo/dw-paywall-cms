@@ -18,11 +18,15 @@ import {
   plan,
   profileAllows,
   scopeName,
+  SAVED_FIELDS,
+  SEED_SAVED,
+  type BadgeStyle,
   type Discount,
   type InitiatorId,
   type Layout,
   type OfferCard,
   type PlanId,
+  type SavedPlan,
   type Scope,
   type Section,
   type Test,
@@ -174,7 +178,7 @@ export const overriddenIn = (d: Draft, key: string) => INITIATORS.filter((i) => 
 type Patch = Record<string, { from: unknown; to: unknown }>;
 export type Scheduled = { id: string; at: number; until: number | null; by: string; list: Change[]; patch: Patch; running: boolean };
 export type When = { later: boolean; at: string; until: string };
-type Undo = Draft & { scheduled?: Scheduled[] };
+type Undo = Draft & { scheduled?: Scheduled[]; saved?: SavedPlan[] };
 
 function flat(d: Draft): Record<string, unknown> {
   const out: Record<string, unknown> = {};
@@ -285,6 +289,7 @@ type State = Draft & {
   undo: Undo | null;
   codeFilter: string;
   canEdit: boolean; // false = view only
+  saved: SavedPlan[]; // plans kept to use again. Not part of what's published
   scheduled: Scheduled[];
   when: When;
 
@@ -304,6 +309,9 @@ type State = Draft & {
   addOffer: () => void;
   removeOffer: (id: string) => void;
   resetIn: (scope: Scope, keys: string[]) => void;
+  putPlan: (id: PlanId, from: SavedPlan | 'plain' | null) => void;
+  savePlan: (id: PlanId) => void;
+  forgetPlan: (id: string) => void;
   createTest: (scope: InitiatorId) => void;
   editTest: (id: string, patch: Partial<Test>) => void;
   addVariant: () => void;
@@ -348,7 +356,7 @@ const nowStamp = () => `${today()} at ${new Date().toLocaleTimeString('en-US', {
 // They're two pages, so what someone changed (and where they had scrolled to) travels with them from one to the other.
 const CARRY = 'dw-paywall-carry';
 type Diff = Record<string, Value | null>;
-type Carry = { defaults: Values; overrides: Record<string, { set: Diff; gone: string[] }>; offers?: OfferCard[]; y: number };
+type Carry = { defaults: Values; overrides: Record<string, { set: Diff; gone: string[] }>; offers?: OfferCard[]; saved?: SavedPlan[]; y: number };
 const diffOf = (now: Values, was: Values) => ({
   set: Object.fromEntries(Object.entries(now).filter(([k, v]) => !same(v, was[k]))) as Diff,
   gone: Object.keys(was).filter((k) => !(k in now)),
@@ -359,6 +367,7 @@ export function openEdition(n: 1 | 2) {
     defaults: diffOf(s.defaults, start.defaults).set as Values,
     overrides: Object.fromEntries(Object.entries(s.overrides).map(([sc, o]) => [sc, diffOf(o, start.overrides[sc] ?? {})])),
     offers: same(s.offers, start.offers) ? undefined : s.offers,
+    saved: s.saved,
     y: window.scrollY,
   };
   try {
@@ -374,11 +383,11 @@ export function openEdition(n: 1 | 2) {
   }
   location.assign(`${import.meta.env.BASE_URL}${n === 2 ? 'v2/' : ''}${q.size ? `?${q}` : ''}${location.hash}`);
 }
-function carried(seed: Draft): Draft {
+function carried(seed: Draft): Draft & { saved: SavedPlan[] } {
   try {
     const c = JSON.parse(sessionStorage.getItem(CARRY) ?? 'null') as Carry | null;
     sessionStorage.removeItem(CARRY);
-    if (!c) return seed;
+    if (!c) return { ...seed, saved: SEED_SAVED };
     requestAnimationFrame(() => requestAnimationFrame(() => window.scrollTo(0, c.y)));
     const d = clone(seed);
     Object.assign(d.defaults, c.defaults);
@@ -387,9 +396,9 @@ function carried(seed: Draft): Draft {
       for (const k of o.gone) delete d.overrides[sc][k];
     }
     if (c.offers) d.offers = c.offers;
-    return d;
+    return { ...d, saved: c.saved ?? SEED_SAVED };
   } catch {
-    return seed;
+    return { ...seed, saved: SEED_SAVED };
   }
 }
 
@@ -516,6 +525,38 @@ export const useStore = create<State>((set, getS) => {
         const o = { ...(s.overrides[scope] ?? {}) };
         keys.forEach((k) => delete o[k]);
         return { overrides: { ...s.overrides, [scope]: o }, undo: clone(draftOf(s)), toast: keys.length === 1 ? `${fieldLabel(keys[0])} on ${scopeName(scope)} is back to Default.` : `${keys.length} overrides reset.` };
+      }),
+    // puts a plan on the paywall. null = as it was here, plain = the regular one, or one of the saved plans
+    putPlan: (id, from) => {
+      const s = getS();
+      if (!s.canEdit) return;
+      const d = draftOf(s);
+      const list = getPlans(d, s.scope, s.variant);
+      const undo = clone(d);
+      if (from === 'plain') changedKeys(d, s.scope, s.variant).filter((k) => k.startsWith(`plan.${id}.`)).forEach((k) => write(k, undefined));
+      else if (from) for (const f of SAVED_FIELDS) write(`plan.${id}.${f}`, clone(from.values[f]));
+      if (!list.includes(id)) write('plans.list', [...list, id]);
+      const name = getStr(draftOf(getS()), s.scope, `plan.${id}.title`, s.variant);
+      const old = getStr(d, s.scope, `plan.${id}.title`, s.variant);
+      set({ undo, toast: !list.includes(id) || old === name ? `${name} is on this paywall.` : `${name} replaced ${old}.` });
+    },
+    // the same name and offer is the same saved plan, so it's updated instead of listed twice
+    savePlan: (id) =>
+      set((s) => {
+        if (!s.canEdit) return {};
+        const one = planNow(s, id);
+        const twin = s.saved.find((x) => sameSaved(x, one));
+        return {
+          saved: twin ? s.saved.map((x) => (x === twin ? { ...one, id: twin.id } : x)) : [...s.saved, one],
+          undo: { ...clone(draftOf(s)), saved: s.saved },
+          toast: twin ? `${one.values.title} updated in your saved plans.` : `${one.values.title} saved. You can add it to any paywall.`,
+        };
+      }),
+    forgetPlan: (id) =>
+      set((s) => {
+        const x = s.saved.find((y) => y.id === id);
+        if (!x || !s.canEdit) return {};
+        return { saved: s.saved.filter((y) => y !== x), undo: { ...clone(draftOf(s)), saved: s.saved }, toast: `${x.values.title} deleted from your saved plans.` };
       }),
     editOffer: (id, patch) => set((s) => (!s.canEdit ? {} : { offers: s.offers.map((o) => (o.id === id ? { ...o, ...patch } : o)) })),
     addOffer: () =>
@@ -755,11 +796,23 @@ export const useDraft = (): Draft => {
 // the draft without a component around it
 export const currentDraft = (): Draft => draftOf(useStore.getState());
 
+// ---------- saved plans ----------
+// a plan the way it is on this paywall, ready to be saved
+export const planNow = (s: Draft & { scope: Scope; variant: string | null }, base: PlanId): SavedPlan => ({
+  id: newId(),
+  base,
+  values: clone(Object.fromEntries(SAVED_FIELDS.map((f) => [f, get(s, s.scope, `plan.${base}.${f}`, s.variant)]))),
+});
+const sameSaved = (a: SavedPlan, b: SavedPlan) => a.base === b.base && a.values.title === b.values.title && same(a.values.discount, b.values.discount);
+
 // ---------- publishing ----------
 // place = where to look at it. key = the setting, when it's one
 export type Change = { scope: Scope | 'tests' | 'offers'; place: Scope; key?: string; where: string; label: string; before: string; after: string };
 
-export function show(v: Value | undefined, key?: string): string {
+// what a badge color is called. Black and white are the same one: it turns with the theme
+export const badgeColor = (x: BadgeStyle, dark = false) => ({ none: 'none', default: 'grey', red: 'red', inverse: dark ? 'white' : 'black' })[x];
+
+export function show(v: Value | undefined, key?: string, dark = false): string {
   if (key === 'rollout.traffic') return `${v}%`;
   if (key?.endsWith('.discount') && v === null) return 'Full price';
   if (key === 'plans.preselect' && v === '') return 'The first plan';
@@ -773,7 +826,7 @@ export function show(v: Value | undefined, key?: string): string {
     return named[v] ?? (PLAN_IDS.includes(v) ? plan(v as PlanId).name : v);
   }
   if (Array.isArray(v)) return v.map((x) => (['card', 'apple', 'google'].includes(x) ? { card: 'Card', apple: 'Apple Pay', google: 'Google Pay' }[x as 'card'] : plan(x as PlanId)?.name ?? x)).join(', ') || 'None';
-  if ('style' in v) return v.style === 'none' ? 'No badge' : `${v.text} (${{ default: 'grey', red: 'red', inverse: 'black' }[v.style]})`;
+  if ('style' in v) return v.style === 'none' ? 'No badge' : `${v.text} (${badgeColor(v.style, dark)})`;
   if ('code' in v) return v.code ? `${v.code} · ${offerName(v)}` : 'No code';
   return JSON.stringify(v);
 }
