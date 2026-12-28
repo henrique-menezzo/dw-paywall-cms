@@ -1,8 +1,9 @@
 import { useEffect } from 'react';
-import { faXmark } from '@fortawesome/free-solid-svg-icons';
+import { faLock, faXmark } from '@fortawesome/free-solid-svg-icons';
 import { Fa } from './Icon';
-import { cx, useModal } from './Setting';
-import { changes, issues, useDraft, useStore, type Change } from '../store';
+import { cx, Seg, useCanEdit, useModal } from './Setting';
+import { plural } from './Overrides';
+import { changes, dayTime, issues, toField, useDraft, useStore, whenError, type Change, type Scheduled } from '../store';
 
 export function useChanges() {
   const d = useDraft();
@@ -14,15 +15,31 @@ export function PublishButton() {
   const n = useChanges().length;
   const d = useDraft();
   const open = useStore((s) => s.setPublishOpen);
+  const canEdit = useCanEdit();
+  const soon = useStore((s) => s.scheduled).length;
   const errs = issues(d).filter((i) => i.level === 'error').length;
+  if (!canEdit)
+    return (
+      <p className="ro">
+        <b>
+          <Fa icon={faLock} size={11} /> View only
+        </b>
+        Ask an admin for access to make changes.
+      </p>
+    );
   if (!n)
     return (
       <button type="button" className="pub is-done" onClick={() => open(true)}>
-        All changes are live
+        {soon ? `${soon} scheduled` : 'All changes are live'}
       </button>
     );
   return (
     <div className="pub-wrap">
+      {soon > 0 && (
+        <button type="button" className="pub is-done" onClick={() => open(true)}>
+          {soon} scheduled
+        </button>
+      )}
       {errs > 0 && <span className="pub-err">{errs} to fix</span>}
       <button type="button" className="btn is-dark" onClick={() => open(true)}>
         Publish {n} {n === 1 ? 'change' : 'changes'}
@@ -37,6 +54,92 @@ function group(list: Change[]) {
   return [...m.entries()];
 }
 
+function Changes({ list }: { list: Change[] }) {
+  return (
+    <>
+      {group(list).map(([where, cs]) => (
+        <section key={where} className="dr-group">
+          <h4>{where}</h4>
+          {cs.map((c, i) => (
+            <div key={i} className="dr-change">
+              <b>{c.label}</b>
+              <span>
+                <s>{c.before}</s> → {c.after}
+              </span>
+            </div>
+          ))}
+        </section>
+      ))}
+    </>
+  );
+}
+
+// right away, or on a date. The end is optional: when it comes, the values from before return
+function When() {
+  const when = useStore((s) => s.when);
+  const setWhen = useStore((s) => s.setWhen);
+  const err = whenError(when);
+  const min = toField(Date.now());
+  return (
+    <section className="dr-when">
+      <Seg
+        value={when.later ? 'later' : 'now'}
+        set={(x) => setWhen({ later: x === 'later' })}
+        options={[
+          { value: 'now', label: 'Publish now' },
+          { value: 'later', label: 'Schedule' },
+        ]}
+      />
+      {!when.later ? (
+        <p className="dr-note">These go live on dailywire.com about a minute after you publish.</p>
+      ) : (
+        <>
+          <div className="dr-dates">
+            <label>
+              <span>Starts</span>
+              <input className="i" type="datetime-local" min={min} value={when.at} onChange={(e) => setWhen({ at: e.target.value })} />
+            </label>
+            <label>
+              <span>Ends (optional)</span>
+              <input className="i" type="datetime-local" min={when.at || min} value={when.until} onChange={(e) => setWhen({ until: e.target.value })} />
+            </label>
+          </div>
+          {err ? <p className="warn">{err}</p> : <p className="dr-note">{when.until ? 'When it ends, the values you have today come back on their own.' : 'With no end, they stay until someone changes them.'} Times are in your time zone.</p>}
+        </>
+      )}
+    </section>
+  );
+}
+
+function ScheduledItem({ x }: { x: Scheduled }) {
+  const edit = useStore((s) => s.editSchedule);
+  const cancel = useStore((s) => s.cancelSchedule);
+  return (
+    <div className="dr-soon">
+      <div className="dr-soon-h">
+        <p>
+          <b>{x.running ? 'Live now' : dayTime(x.at)}</b>
+          <span>
+            {plural(x.list.length, 'change')} by {x.by}. {x.until ? `Ends ${dayTime(x.until)}.` : 'No end date.'}
+          </span>
+        </p>
+        {!x.running && (
+          <button type="button" className="link" onClick={() => edit(x.id)}>
+            Edit
+          </button>
+        )}
+        <button type="button" className="link is-quiet" onClick={() => cancel(x.id)}>
+          {x.running ? 'End now' : 'Cancel'}
+        </button>
+      </div>
+      <details>
+        <summary>See the changes</summary>
+        <Changes list={x.list} />
+      </details>
+    </div>
+  );
+}
+
 export function PublishDrawer() {
   const d = useDraft();
   const list = useChanges();
@@ -45,6 +148,10 @@ export function PublishDrawer() {
   const discard = useStore((s) => s.discard);
   const go = useStore((s) => s.go);
   const history = useStore((s) => s.history);
+  const scheduled = useStore((s) => s.scheduled);
+  const schedule = useStore((s) => s.schedule);
+  const when = useStore((s) => s.when);
+  const canEdit = useCanEdit();
   const all = issues(d);
   const errs = all.filter((i) => i.level === 'error');
   const warns = all.filter((i) => i.level === 'warn');
@@ -54,13 +161,13 @@ export function PublishDrawer() {
       <div className="dr-dim" onClick={close} />
       <aside className="dr-sheet">
         <header className="dr-head">
-          <h3 id="dr-t">{list.length ? 'Publish' : 'History'}</h3>
+          <h3 id="dr-t">{list.length && canEdit ? 'Publish' : scheduled.length ? 'Scheduled' : 'History'}</h3>
           <button type="button" className="icon-btn" onClick={close} aria-label="Close">
             <Fa icon={faXmark} size={18} />
           </button>
         </header>
         <div className="dr-body">
-          {list.length > 0 && <p className="dr-note">These go live on dailywire.com about a minute after you publish.</p>}
+          {list.length > 0 && canEdit && <When />}
           {[...errs, ...warns].map((i, n) => (
             <button
               key={n}
@@ -75,19 +182,15 @@ export function PublishDrawer() {
               {i.text}
             </button>
           ))}
-          {group(list).map(([where, cs]) => (
-            <section key={where} className="dr-group">
-              <h4>{where}</h4>
-              {cs.map((c, i) => (
-                <div key={i} className="dr-change">
-                  <b>{c.label}</b>
-                  <span>
-                    <s>{c.before}</s> → {c.after}
-                  </span>
-                </div>
+          <Changes list={list} />
+          {scheduled.length > 0 && (
+            <section className="dr-group">
+              {list.length > 0 && <h4>Scheduled</h4>}
+              {scheduled.map((x) => (
+                <ScheduledItem key={x.id} x={x} />
               ))}
             </section>
-          ))}
+          )}
           <section className="dr-history">
             <h4>Published before</h4>
             {history.map((h, i) => (
@@ -95,19 +198,20 @@ export function PublishDrawer() {
                 {h.at}
                 <span>
                   {h.by}
-                  {h.count ? `, ${h.count} ${h.count === 1 ? 'change' : 'changes'}` : ''}
+                  {h.count ? `, ${plural(h.count, 'change')}` : ''}
+                  {h.note ? `, ${h.note}` : ''}
                 </span>
               </p>
             ))}
           </section>
         </div>
-        {list.length > 0 && (
+        {list.length > 0 && canEdit && (
           <footer className="dr-foot">
             <button type="button" className="btn is-plain" onClick={discard}>
               Discard all
             </button>
-            <button type="button" className="btn is-dark" disabled={errs.length > 0} onClick={publish}>
-              {errs.length ? `Fix ${errs.length} first` : `Publish ${list.length} ${list.length === 1 ? 'change' : 'changes'}`}
+            <button type="button" className="btn is-dark" disabled={errs.length > 0 || !!whenError(when)} onClick={when.later ? schedule : publish}>
+              {errs.length ? `Fix ${errs.length} first` : `${when.later ? 'Schedule' : 'Publish'} ${plural(list.length, 'change')}`}
             </button>
           </footer>
         )}

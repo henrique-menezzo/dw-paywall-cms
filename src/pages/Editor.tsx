@@ -1,27 +1,30 @@
-import { useEffect, useRef, type ReactNode } from 'react';
+import { useEffect, useRef } from 'react';
 import { faTableColumns } from '@fortawesome/free-solid-svg-icons';
 import { Crumbs } from '../components/Page';
 import { Fa } from '../components/Icon';
-import { Card, Field, Mark, Methods, Text, Toggle, cx, useSetting } from '../components/Setting';
+import { Card, Field, Mark, Methods, Text, cx, useCanEdit, useSetting } from '../components/Setting';
 import { PlansEditor } from '../components/PlansEditor';
 import { OfferCards } from '../components/OfferCards';
+import { OverridesCard, plural } from '../components/Overrides';
 import { PreviewPanel } from '../components/PreviewPanel';
 import { PublishButton } from '../components/Publish';
-import { INITIATORS, PARTS, initiator, scopeName, type InitiatorId, type Layout, type Method, type Scope } from '../data';
-import { changedKeys, panelOf, panelsFor, stepForPanel, testFor, versionChanges, useDraft, useStore, type Draft, type Panel } from '../store';
+import { AB, INITIATORS, LAYOUT_NAMES, initiator, scopeName, type InitiatorId, type Layout, type Method, type Scope } from '../data';
+import { openField, showField } from '../focus';
+import { changedKeys, dayTime, getStr, ofEveryone, panelFor, panelsFor, scheduledIn, skipOnPaywall, stepForPanel, testFor, testReach, versionChanges, versionParts, useDraft, useStore, type Panel, type Viewer } from '../store';
 import { resolveCfg, stepsFor } from '../preview/resolve';
-
-const resolveSteps = (d: Draft, scope: Scope, v: string | null, viewer: 'new' | 'member') => stepsFor(scope, resolveCfg(d, scope, v), viewer) as string[];
 
 const PANEL_NAMES: Record<Panel, string> = { offer: 'Offer card', paywall: 'Paywall', plans: 'Plans', checkout: 'Checkout', upgrade: 'Upgrade' };
 
 
 // the tab that goes with each screen in the preview
-const panelForStep = (step: string, cur: Panel): Panel | null =>
-  step === 'Offer card' ? 'offer' : step === 'Paywall' ? 'paywall' : step === 'Profile' ? 'plans' : step === 'Checkout' ? 'checkout' : step === 'Success' ? (cur === 'upgrade' ? 'upgrade' : 'checkout') : step === 'Upgrade' || step === 'Confirm' || step === 'Done' ? 'upgrade' : null;
+const panelForStep = (step: string, cur: Panel, viewer: Viewer, layout: Layout): Panel | null => {
+  // with a saved card the checkout screen is fixed. Its plans and title come from the paywall
+  if (viewer === 'saved' && step === 'Checkout') return layout === 'modal' ? 'paywall' : null;
+  return step === 'Offer card' ? 'offer' : step === 'Paywall' ? 'paywall' : step === 'Profile' ? 'plans' : step === 'Checkout' ? 'checkout' : step === 'Success' ? (cur === 'upgrade' ? 'upgrade' : 'checkout') : 'upgrade';
+};
 
 function sub(scope: Scope) {
-  if (scope === 'default') return 'Every entry point starts from these. A change here reaches every entry point that doesn’t set its own.';
+  if (scope === 'default') return 'Every entry point starts from these. A change here reaches every entry point that doesn’t override it.';
   if (scope === 'profile') return 'Plans and discounts on Manage Membership.';
   return initiator(scope)!.where;
 }
@@ -52,117 +55,10 @@ function TitleSwitch() {
   );
 }
 
-// ---------- top of the panel: who gets it, and the A/B test ----------
-function Rollout() {
-  const scope = useStore((s) => s.scope);
-  const native = useSetting('rollout.native');
-  const traffic = useSetting('rollout.traffic');
-  const n = Number(traffic.value);
-  const on = !!native.value;
-  return (
-    <div className="top">
-      <div className={cx('f is-row', native.mine && 'is-changed', native.locked && 'is-locked')} data-key="rollout.native">
-        <span className="f-label">
-          Pay without leaving the page <Mark k="rollout.native" label="Pay without leaving the page" />
-        </span>
-        <Toggle on={on} set={(x) => !native.locked && native.set(x)} name="Pay without leaving the page" />
-      </div>
-      {on && (
-        <div className={cx('f is-row', traffic.mine && 'is-changed', traffic.locked && 'is-locked')} data-key="rollout.traffic">
-          <span className="f-label">
-            Shown to <Mark k="rollout.traffic" label="Shown to" />
-          </span>
-          <span className="pct">
-            <input className="i" type="number" min={0} max={100} step={5} value={n} disabled={traffic.locked} onChange={(e) => traffic.set(Math.max(0, Math.min(100, Number(e.target.value) || 0)))} aria-label="Shown to" />
-            <i>%</i>
-          </span>
-        </div>
-      )}
-      {(!on || n < 100) && (
-        <p className="f-hint">
-          {!on ? (scope === 'article' ? 'The paywall still shows. Its button takes people to the subscribe page.' : 'Everyone here goes to the subscribe page to pay.') : n === 0 ? 'Nobody sees it yet. Everyone goes to the subscribe page.' : `The other ${100 - n}% go to the subscribe page.`}
-        </p>
-      )}
-    </div>
-  );
-}
-
-// the test: what it changes, the versions as a list (it grows to four), and one button to compare them
-function TestRow({ scope, onOpenPart }: { scope: InitiatorId; onOpenPart: (p: Panel) => void }) {
-  const d = useDraft();
-  const t = testFor(d, scope);
-  const variant = useStore((s) => s.variant);
-  const setVariant = useStore((s) => s.setVariant);
-  const setTestOpen = useStore((s) => s.setTestOpen);
-  const setPv = useStore((s) => s.setPv);
-  if (!t)
-    return (
-      <div className="top">
-        <div className="f is-row">
-          <span className="f-label">Test other versions</span>
-          <button type="button" className="link" onClick={() => setTestOpen(true)}>
-            Start a test
-          </button>
-        </div>
-      </div>
-    );
-  const cur = variant ?? 'a';
-  const part = PARTS[t.part].name;
-  return (
-    <div className="top">
-      <div className="f is-row">
-        <span className="f-label">
-          Test
-          <em className={cx('pill', t.status === 'live' && 'is-live')}>{t.status === 'live' ? (t.started ? 'Live' : 'Starts on publish') : 'Draft'}</em>
-        </span>
-        <button type="button" className="link" onClick={() => setTestOpen(true)}>
-          Edit test
-        </button>
-      </div>
-      <p className="t-sub">
-        “{t.name}” changes the {part.toLowerCase()}. Pick the version to edit.
-      </p>
-      <div className="versions" role="group" aria-label="Version you’re editing">
-        {t.variants.map((v, i) => {
-          const n = v.id === 'a' ? 0 : versionChanges(d, scope, v.id);
-          return (
-            <button
-              key={v.id}
-              type="button"
-              aria-pressed={cur === v.id}
-              className={cx('ver', `is-v${i}`, cur === v.id && 'is-on')}
-              title={v.name}
-              onClick={() => {
-                setVariant(v.id === 'a' ? null : v.id);
-                if (v.id !== 'a') onOpenPart(t.part);
-              }}
-            >
-              <i className="vdot" />
-              <span className="ver-name">{v.name}</span>
-              <small>{v.id === 'a' ? 'As it is now' : n ? `${n} ${n === 1 ? 'change' : 'changes'}` : 'No changes yet'}</small>
-              <span className="ver-split">{v.split}%</span>
-            </button>
-          );
-        })}
-      </div>
-      <button type="button" className="cmp-btn" onClick={() => setPv({ compare: true })}>
-        <Fa icon={faTableColumns} size={13} />
-        Compare side by side
-      </button>
-    </div>
-  );
-}
-
-// ---------- tabs ----------
-function Group({ title, children }: { title: string; children: ReactNode }) {
-  return <Card title={title}>{children}</Card>;
-}
-
-// little pictures of the three ways the paywall can open
-const LAYOUTS: { value: Layout; label: string; hint: string }[] = [
-  { value: 'drawer', label: 'Drawer', hint: 'Comes up from the bottom. Video and movies use this one.' },
-  { value: 'sheet', label: 'Sheet', hint: 'Comes up from the bottom with a bar on top. Articles use this one.' },
-  { value: 'modal', label: 'Pop-up', hint: 'Opens in the middle of the page.' },
+// ---------- top of the panel: what people see, and the A/B test ----------
+const LAYOUTS: { value: Layout; hint: string }[] = [
+  { value: 'modal', hint: 'Opens in the middle' },
+  { value: 'drawer', hint: 'Comes up from the bottom' },
 ];
 function LayoutPic({ kind }: { kind: Layout }) {
   return (
@@ -170,7 +66,7 @@ function LayoutPic({ kind }: { kind: Layout }) {
       <rect width="96" height="60" rx="5" className="lp-page" />
       <rect x="9" y="8" width="38" height="3" rx="1.5" className="lp-line" />
       <rect x="9" y="14" width="58" height="2" rx="1" className="lp-line" />
-      {kind === 'drawer' && (
+      {kind === 'drawer' ? (
         <g>
           <path d="M0 26h96v29a5 5 0 0 1-5 5H5a5 5 0 0 1-5-5z" className="lp-pw" />
           <rect x="34" y="31" width="28" height="3" rx="1.5" className="lp-ink" />
@@ -179,20 +75,7 @@ function LayoutPic({ kind }: { kind: Layout }) {
           <rect x="56" y="38" width="12" height="9" rx="1.5" className="lp-ink" />
           <rect x="30" y="51" width="36" height="3" rx="1.5" className="lp-ink" />
         </g>
-      )}
-      {kind === 'sheet' && (
-        <g>
-          <path d="M0 22h96v33a5 5 0 0 1-5 5H5a5 5 0 0 1-5-5z" className="lp-pw" />
-          <rect x="0" y="28" width="96" height="1" className="lp-ink" opacity=".5" />
-          <rect x="9" y="36" width="16" height="3" rx="1.5" className="lp-ink" />
-          <rect x="9" y="42" width="11" height="2" rx="1" className="lp-ink" />
-          <rect x="32" y="34" width="16" height="13" rx="1.5" className="lp-ink" />
-          <rect x="51" y="34" width="16" height="13" rx="1.5" className="lp-ink" />
-          <rect x="70" y="34" width="16" height="13" rx="1.5" className="lp-ink" />
-          <rect x="32" y="51" width="54" height="3" rx="1.5" className="lp-ink" />
-        </g>
-      )}
-      {kind === 'modal' && (
+      ) : (
         <g>
           <rect x="24" y="9" width="48" height="43" rx="3" className="lp-pw" />
           <rect x="36" y="15" width="24" height="3" rx="1.5" className="lp-ink" />
@@ -205,59 +88,172 @@ function LayoutPic({ kind }: { kind: Layout }) {
     </svg>
   );
 }
-function LayoutField() {
+
+function WhatPeopleSee() {
   const s = useSetting('paywall.layout');
-  const cur = (s.value as Layout) || 'drawer';
+  const traffic = useSetting('rollout.traffic');
+  const cur = (s.value as Layout) || 'modal';
+  const n = Number(traffic.value);
   return (
-    <Field k="paywall.layout" label="How it opens" hint={LAYOUTS.find((l) => l.value === cur)?.hint}>
-      {(_, set) => (
-        <div className="layouts" role="group" aria-label="How it opens">
-          {LAYOUTS.map((l) => (
-            <button key={l.value} type="button" aria-pressed={l.value === cur} className={cx(l.value === cur && 'is-on')} onClick={() => set(l.value)}>
-              <LayoutPic kind={l.value} />
-              {l.label}
-            </button>
-          ))}
+    <>
+      <div className={cx('f', s.mine && 'is-changed', s.variant && 'in-variant')} data-key="paywall.layout">
+        <fieldset className="ctl" disabled={s.locked}>
+          <div className="layouts" role="group" aria-label="What people see">
+            {LAYOUTS.map((l) => (
+              <button
+                key={l.value}
+                type="button"
+                aria-pressed={l.value === cur}
+                className={cx(l.value === cur && 'is-on')}
+                onClick={() => {
+                  s.set(l.value);
+                  showField('paywall.layout');
+                }}
+              >
+                <LayoutPic kind={l.value} />
+                <span>
+                  <b>{LAYOUT_NAMES[l.value]}</b>
+                  <small>{l.hint}</small>
+                </span>
+              </button>
+            ))}
+          </div>
+        </fieldset>
+      </div>
+      {/* a version shares the people who already see the pop-up, so the number stays out of it */}
+      {cur === 'modal' && !s.variant && (
+        <div className="f" data-key="rollout.traffic">
+          <div className={cx('f is-row', traffic.mine && 'is-changed')}>
+            <span className="f-label">Pop-up shown to</span>
+            <span className="f-side">
+              <Mark k="rollout.traffic" label="Pop-up shown to" />
+              <fieldset className="ctl" disabled={traffic.locked}>
+                <span className="pct">
+                  <input className="i" type="number" min={0} max={100} step={5} value={n} onChange={(e) => traffic.set(Math.max(0, Math.min(100, Number(e.target.value) || 0)))} aria-label="Pop-up shown to" />
+                  <i>%</i>
+                </span>
+              </fieldset>
+            </span>
+          </div>
+          {n < 100 && <p className="f-hint">{n === 0 ? 'Nobody sees the pop-up yet. Everyone sees the drawer.' : `The other ${100 - n}% see the drawer.`}</p>}
         </div>
       )}
+    </>
+  );
+}
+
+// the test (V2): the versions as a list, with the share of everyone each one gets, and one button to compare them
+function TestRow({ scope }: { scope: InitiatorId }) {
+  const d = useDraft();
+  const t = testFor(d, scope);
+  const canEdit = useCanEdit();
+  const variant = useStore((s) => s.variant);
+  const setVariant = useStore((s) => s.setVariant);
+  const setTestOpen = useStore((s) => s.setTestOpen);
+  const createTest = useStore((s) => s.createTest);
+  const setPv = useStore((s) => s.setPv);
+  if (!t)
+    return canEdit ? (
+      <div className="top">
+        <div className="f is-row">
+          <span className="f-label">Test another version</span>
+          <button type="button" className="link" onClick={() => createTest(scope)}>
+            Start a test
+          </button>
+        </div>
+      </div>
+    ) : null;
+  const cur = variant ?? 'a';
+  const reach = testReach(d, scope);
+  return (
+    <div className="top">
+      <div className="f is-row">
+        <span className="f-label">
+          Test
+          <em className={cx('pill', t.status === 'live' && 'is-live')}>{t.status === 'live' ? (t.started ? 'Live' : 'Starts on publish') : 'Draft'}</em>
+        </span>
+        {canEdit && (
+          <button type="button" className="link" onClick={() => setTestOpen(true)}>
+            Edit test
+          </button>
+        )}
+      </div>
+      <p className="t-sub">“{t.name}”. Pick a version, then change anything in its flow.</p>
+      <div className="versions" role="group" aria-label="Version you’re editing">
+        {t.variants.map((v, i) => {
+          const n = v.id === 'a' ? 0 : versionChanges(d, scope, v.id);
+          return (
+            <button key={v.id} type="button" aria-pressed={cur === v.id} className={cx('ver', `is-v${i}`, cur === v.id && 'is-on')} title={v.name} onClick={() => setVariant(v.id === 'a' ? null : v.id)}>
+              <i className="vdot" />
+              <span className="ver-name">
+                {v.name}
+                <small>{v.id === 'a' ? 'As it is now' : n ? `${plural(n, 'change')} in ${versionParts(d, scope, v.id).join(', ')}` : 'No changes yet'}</small>
+              </span>
+              <span className="ver-split">{ofEveryone(v.split, reach)}%</span>
+            </button>
+          );
+        })}
+        {reach < 100 && (
+          <p className="ver is-out">
+            <i className="vdot" />
+            <span className="ver-name">
+              Drawer
+              <small>Not in the test</small>
+            </span>
+            <span className="ver-split">{100 - reach}%</span>
+          </p>
+        )}
+      </div>
+      <p className="f-hint">Share of everyone who gets here.</p>
+      <button type="button" className="cmp-btn" onClick={() => setPv({ compare: true })}>
+        <Fa icon={faTableColumns} size={13} />
+        Compare side by side
+      </button>
+    </div>
+  );
+}
+
+// ---------- tabs ----------
+// the link that skips the offer. It sits with whichever screen shows it
+function SkipLink() {
+  return (
+    <Field k="checkout.dismiss" label="Close link for members">
+      {(v, set) => <Text value={v} set={set} />}
     </Field>
   );
 }
 
 function PaywallTab() {
-  const layout = (useSetting('paywall.layout').value as Layout) || 'drawer';
+  const d = useDraft();
+  const { scope, variant, value } = useSetting('paywall.layout');
+  const drawer = value === 'drawer';
+  const skip = skipOnPaywall(d, scope, variant);
+  const membersOnly = scope === 'manageMembershipOffer';
   return (
     <PlansEditor
       before={
         <Card title="Text">
-          <Field k="paywall.title" label="Title">
-            {(v, set) => <Text value={v} set={set} />}
-          </Field>
-          <Field k="paywall.upgradeTitle" label="Title for members">
-            {(v, set) => <Text value={v} set={set} placeholder="Same as the title" />}
+          {!membersOnly && (
+            <Field k="paywall.title" label="Title">
+              {(v, set) => <Text value={v} set={set} />}
+            </Field>
+          )}
+          <Field k="paywall.upgradeTitle" label="Title for members upgrading" hint={membersOnly ? undefined : 'People who already pay see this one. Empty uses the title above.'}>
+            {(v, set) => <Text value={v} set={set} placeholder={membersOnly ? getStr(d, scope, 'paywall.title', variant) : 'Same as the title'} />}
           </Field>
           <Field k="paywall.cta" label="Button">
             {(v, set) => <Text value={v} set={set} />}
           </Field>
-          <Field k="paywall.subtitle" label={layout === 'drawer' ? 'Under the button' : 'Under the title'}>
+          <Field k="paywall.subtitle" label={drawer && scope !== 'article' ? 'Small line under the button' : 'Small line under the title'}>
             {(v, set) => <Text value={v} set={set} placeholder="Nothing" />}
           </Field>
-          {/* the article sheet only has the X; the pop-up has no link for members */}
-          {layout !== 'sheet' && (
+          {/* the article drawer only has the X */}
+          {!membersOnly && !(drawer && scope === 'article') && (
             <Field k="checkout.freeMember" label="Close link">
               {(v, set) => <Text value={v} set={set} />}
             </Field>
           )}
-          {layout === 'drawer' && (
-            <Field k="checkout.dismiss" label="Close link for members">
-              {(v, set) => <Text value={v} set={set} />}
-            </Field>
-          )}
-        </Card>
-      }
-      after={
-        <Card title="Layout">
-          <LayoutField />
+          {skip && <SkipLink />}
         </Card>
       }
     />
@@ -273,7 +269,7 @@ function CheckoutTab() {
         </Field>
       </Card>
       <Card title="Text">
-        <Field k="checkout.express" label="Express checkout heading">
+        <Field k="checkout.express" label="Apple Pay and Google Pay heading">
           {(v, set) => <Text value={v} set={set} />}
         </Field>
         <Field k="checkout.success" label="Success message">
@@ -285,23 +281,28 @@ function CheckoutTab() {
 }
 
 function UpgradeTab() {
+  const d = useDraft();
+  const { scope, variant } = useSetting('paywall.layout');
   return (
     <>
       <p className="tokens">
         <code>{'{discount}'}</code> <code>{'{plan}'}</code> <code>{'{currentPlan}'}</code> fill in for each person.
       </p>
-      <Group title="Text after someone subscribes">
-        <Field k="upgrade.offerHeading" label="Heading">
-          {(v, set) => <Text value={v} set={set} />}
-        </Field>
-        <Field k="upgrade.offerLabel" label="Plan label">
-          {(v, set) => <Text value={v} set={set} />}
-        </Field>
-        <Field k="upgrade.offerCta" label="Button">
-          {(v, set) => <Text value={v} set={set} />}
-        </Field>
-      </Group>
-      <Group title="Text for members upgrading">
+      {scope !== 'manageMembershipOffer' && (
+        <Card title="Text after someone subscribes">
+          <Field k="upgrade.offerHeading" label="Heading">
+            {(v, set) => <Text value={v} set={set} />}
+          </Field>
+          <Field k="upgrade.offerLabel" label="Plan label">
+            {(v, set) => <Text value={v} set={set} />}
+          </Field>
+          <Field k="upgrade.offerCta" label="Button">
+            {(v, set) => <Text value={v} set={set} />}
+          </Field>
+          {!skipOnPaywall(d, scope, variant) && <SkipLink />}
+        </Card>
+      )}
+      <Card title="Text for members upgrading">
         <Field k="upgrade.cta" label="Button">
           {(v, set) => <Text value={v} set={set} />}
         </Field>
@@ -317,7 +318,7 @@ function UpgradeTab() {
         <Field k="upgrade.dueToday" label="Due today line">
           {(v, set) => <Text value={v} set={set} />}
         </Field>
-      </Group>
+      </Card>
     </>
   );
 }
@@ -331,13 +332,15 @@ export function Editor() {
   const variant = useStore((s) => s.variant);
   const pv = useStore((s) => s.pv);
   const setPv = useStore((s) => s.setPv);
-  const resetAll = useStore((s) => s.resetAll);
+  const scheduled = useStore((s) => s.scheduled);
+  const setPublishOpen = useStore((s) => s.setPublishOpen);
   const isInit = scope !== 'default' && scope !== 'profile';
   const t = isInit ? testFor(d, scope) : undefined;
   const v = t && variant && variant !== 'a' ? variant : null;
   const vName = v ? t!.variants.find((x) => x.id === v)?.name : '';
   const viewer = scope === 'manageMembershipOffer' || scope === 'profile' ? 'member' : pv.viewer;
-  const steps = resolveSteps(d, scope, v, viewer);
+  const cfg = resolveCfg(d, scope, v);
+  const steps = stepsFor(scope, cfg, viewer) as string[];
   const stepName = steps[Math.min(pv.step, steps.length - 1)];
   const changed = changedKeys(d, scope, v);
   const tabs = panelsFor(scope);
@@ -353,21 +356,22 @@ export function Editor() {
       if (i >= 0 && i !== pv.step) setPv({ step: i });
       return;
     }
-    const p = panelForStep(stepName, panel);
+    const p = panelForStep(stepName, panel, viewer, cfg.layout);
     if (p && p !== panel && tabs.includes(p)) setPanel(p);
   }, [stepName, viewer]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const openTab = (p: Panel) => {
     setPanel(p);
     let who = viewer;
-    if (p === 'checkout' && viewer === 'member') {
+    // only a new subscriber sees the checkout this tab edits
+    if (p === 'checkout' && viewer !== 'new') {
       who = 'new';
       setPv({ viewer: 'new' });
     }
-    const list = resolveSteps(d, scope, v, who);
-    const i = list.indexOf(stepForPanel(p, who));
-    if (i >= 0) setPv({ step: i });
+    const i = (stepsFor(scope, cfg, who) as string[]).indexOf(stepForPanel(p, who));
+    setPv({ step: Math.max(0, i) });
   };
+  const soon = scheduledIn(scheduled, scope);
 
   return (
     <div className="pg">
@@ -386,22 +390,23 @@ export function Editor() {
         </div>
 
         <aside className={cx('panel', v && 'in-variant')}>
+          {soon.map((x) => (
+            <button key={x.id} type="button" className="snote" onClick={() => setPublishOpen(true)}>
+              {x.running ? `Scheduled values are live. They end ${dayTime(x.until!)}.` : `New values go live here ${dayTime(x.at)}.`} <u>See them</u>
+            </button>
+          ))}
+          {scope !== 'default' && <OverridesCard key={`${scope}${v}`} scope={scope} keys={changed} v={v} vName={vName} onPick={openField} />}
           {scope !== 'profile' && (
-            <Card title="Settings" className="is-settings">
-              <Rollout />
-              {isInit && <TestRow scope={scope as InitiatorId} onOpenPart={openTab} />}
+            <Card title="What people see" aside={<Mark k="paywall.layout" label="What people see" />} className="is-settings">
+              <WhatPeopleSee />
+              {AB && isInit && <TestRow scope={scope as InitiatorId} />}
             </Card>
-          )}
-          {v && (
-            <p className="vnote">
-              Editing <b>{vName}</b>. Only the {t!.variants.find((x) => x.id === v)?.split}% who get it see these changes.
-            </p>
           )}
 
           {tabs.length > 1 && (
             <nav className="tabs" aria-label="Parts of the flow">
               {tabs.map((p) => {
-                const dirty = changed.some((k) => panelOf(k) === p);
+                const dirty = changed.some((k) => panelFor(d, scope, k, v) === p);
                 return (
                   <button key={p} type="button" aria-current={panel === p || undefined} className={cx(panel === p && 'is-on')} onClick={() => openTab(p)}>
                     {PANEL_NAMES[p]}
@@ -413,16 +418,6 @@ export function Editor() {
           )}
 
           <div className="panel-body">
-            {v && t && panel !== t.part && (
-              <div className="lock-note">
-                <p>
-                  <b>{vName}</b> only changes the {PARTS[t.part].name.toLowerCase()}. Everything here is the same for every version.
-                </p>
-                <button type="button" className="link" onClick={() => openTab(t.part)}>
-                  Go to {PARTS[t.part].name}
-                </button>
-              </div>
-            )}
             {panel === 'offer' && <OfferCards />}
             {panel === 'paywall' && <PaywallTab />}
             {panel === 'plans' && <PlansEditor />}
@@ -430,16 +425,6 @@ export function Editor() {
             {panel === 'upgrade' && <UpgradeTab />}
           </div>
 
-          {scope !== 'default' && (
-            <footer className="panel-foot">
-              <span>{changed.length ? `${changed.length} ${changed.length === 1 ? 'change' : 'changes'} from ${v ? 'the original' : 'Default'}` : v ? 'Same as the original' : 'Same as Default'}</span>
-              {changed.length > 0 && (
-                <button type="button" className="link is-quiet" onClick={resetAll}>
-                  Reset all
-                </button>
-              )}
-            </footer>
-          )}
         </aside>
       </div>
     </div>

@@ -599,7 +599,7 @@
 }
 .dw-pw.is-m .dw-cards {
   grid-template-columns: 1fr;
-  gap: 10px;
+  gap: 20px;
 }
 .dw-card {
   position: relative;
@@ -621,13 +621,6 @@
 .dw-pw.is-m .dw-card {
   min-height: 0;
   padding: 16px;
-}
-.dw-card-top {
-  width: 100%;
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 8px;
 }
 .dw-card-name {
   font-size: 14px;
@@ -980,7 +973,24 @@
   gap: 10px;
 }
 .dw-offers.is-2 {
-  grid-template-columns: 1fr 1fr;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+}
+/* two cards side by side on a phone: room for cents and the crossed-out price */
+.dw-surface.is-m .dw-offers.is-2 .dw-ocard {
+  padding-inline: 6px;
+}
+.dw-surface.is-m .dw-offers.is-2 .dw-price {
+  flex-wrap: wrap;
+  justify-content: center;
+}
+.dw-surface.is-m .dw-offers.is-2 .dw-price b {
+  font-size: 26px;
+}
+.dw-surface.is-m .dw-offers.is-2 .dw-price small {
+  font-size: 13px;
+}
+.dw-surface.is-m .dw-offers.is-2 .dw-price s {
+  font-size: 15px;
 }
 .dw-ocard {
   position: relative;
@@ -1648,6 +1658,80 @@
   text-underline-position: from-font;
 }
 
+/* the same pop-up for someone with a card on file: payment sits under the plans, on one screen */
+.dw-method.is-saved {
+  align-self: stretch;
+  margin-top: 24px;
+  padding: 20px;
+  border-radius: 8px;
+}
+.dw-method.is-saved p {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  font-size: 14px;
+}
+.dw-method.is-saved b {
+  font-weight: 600;
+}
+.dw-method.is-saved p span,
+.dw-method.is-saved u,
+.dw-code-link,
+.dw-legal {
+  color: #5c5c5c;
+}
+.dw-method.is-saved p span {
+  font-size: 13px;
+}
+.dw-method.is-saved .dw-saved {
+  margin-top: 16px;
+  height: 64px;
+  padding: 0 18px;
+  border-radius: 8px;
+  white-space: nowrap;
+}
+.dw-method.is-saved .dw-saved u {
+  margin-left: auto;
+  font-size: 13px;
+}
+.dw-method.is-saved .dw-radio {
+  flex-shrink: 0;
+  margin-left: 0;
+  position: relative;
+  border-width: 1.5px;
+}
+.dw-method.is-saved .dw-radio::after {
+  content: '';
+  position: absolute;
+  inset: 2.5px;
+  border-radius: 50%;
+  background: currentColor;
+}
+.dw-cm.is-m .dw-method.is-saved {
+  padding: 16px 12px;
+}
+.dw-cm.is-m .dw-method.is-saved .dw-saved {
+  padding: 0 12px;
+  gap: 8px;
+  font-size: 13px;
+}
+.dw-code-link,
+.dw-legal {
+  align-self: stretch;
+  margin-top: 16px;
+  font-size: 12px;
+  line-height: 150%;
+  text-align: left;
+}
+.dw-legal b {
+  font-weight: 600;
+  color: #0a0909;
+}
+.dw-cm-bottom .dw-safe {
+  align-self: center;
+  margin: 0;
+}
+
 /* ---------- dark mode ----------
    dailywire.com's own dark tokens: surface #151515 (background-neutral-medium), page #0a0909, lines #292929,
    text #fafafa, secondary #dfdfdf / #8f8f8f, errors #f87171. The primary button and the selected plan flip to white. */
@@ -1846,4 +1930,13 @@
 .pv-stage.is-dark .dw-tbadge.is-neutral {
   background: #292929;
   color: #fafafa;
+}
+.pv-stage.is-dark .dw-method.is-saved p span,
+.pv-stage.is-dark .dw-method.is-saved u,
+.pv-stage.is-dark .dw-code-link,
+.pv-stage.is-dark .dw-legal {
+  color: #8f8f8f;
+}
+.pv-stage.is-dark .dw-legal b {
+  color: #dfdfdf;
 }

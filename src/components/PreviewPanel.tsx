@@ -1,9 +1,10 @@
 import { useEffect, useRef, type MouseEvent } from 'react';
 import { faArrowLeft, faDesktop, faExpand, faMobileScreen, faMoon, faSun } from '@fortawesome/free-solid-svg-icons';
 import { Fa } from './Icon';
-import { cx, Seg, useModal } from './Setting';
-import { MEMBER_PLANS, PARTS, PLANS, fieldLabel, plan, scopeName, type PlanId, type Scope } from '../data';
-import { changedKeys, get, panelOf, panelsFor, show, stepForPanel, testFor, useDraft, useStore, type Draft, type Panel } from '../store';
+import { cx, Seg, useCanEdit, useModal } from './Setting';
+import { MEMBER_PLANS, PLANS, fieldLabel, plan, scopeName, type PlanId, type Scope } from '../data';
+import { changedKeys, get, ofEveryone, panelFor, show, stepForPanel, testFor, testReach, useDraft, useStore, type Draft, type Panel, type Viewer } from '../store';
+import { openField } from '../focus';
 import { Flow, Stage } from '../preview/Flow';
 import { planView, resolveCfg, stepsFor, visiblePlans } from '../preview/resolve';
 
@@ -14,7 +15,7 @@ function useView() {
   const pv = useStore((s) => s.pv);
   const t = scope !== 'default' && scope !== 'profile' ? testFor(d, scope) : undefined;
   const v = t && variant && variant !== 'a' ? variant : null;
-  const viewer: 'new' | 'member' = scope === 'manageMembershipOffer' || scope === 'profile' ? 'member' : pv.viewer;
+  const viewer: Viewer = scope === 'manageMembershipOffer' || scope === 'profile' ? 'member' : pv.viewer;
   return { d, scope, v, t, pv, viewer };
 }
 
@@ -31,7 +32,8 @@ function Who() {
           value={pv.viewer}
           set={(viewer) => setPv({ viewer, step: 0 })}
           options={[
-            { value: 'new', label: 'New subscriber' },
+            { value: 'new', label: 'New', title: 'New subscriber' },
+            { value: 'saved', label: 'Saved card', title: 'Signed in, no plan yet, with a card on file' },
             { value: 'member', label: 'Member' },
           ]}
         />
@@ -83,7 +85,7 @@ function ThemeSwitch() {
   );
 }
 
-export function Steps() {
+export function Steps({ marks }: { marks?: Set<string> }) {
   const { d, scope, v, pv, viewer } = useView();
   const setPv = useStore((s) => s.setPv);
   const steps = stepsFor(scope, resolveCfg(d, scope, v), viewer);
@@ -94,7 +96,8 @@ export function Steps() {
       {steps.map((s, i) => (
         <li key={s}>
           <button type="button" className={cx(i === on && 'is-on')} onClick={() => setPv({ step: i })}>
-            {s === 'Default experience' ? 'Subscribe page' : s}
+            {viewer === 'saved' && s === 'Checkout' ? 'Plans and payment' : s}
+            {marks?.has(s) && <i className="dot is-variant" />}
           </button>
         </li>
       ))}
@@ -102,11 +105,11 @@ export function Steps() {
   );
 }
 
-function caption(d: Draft, scope: Scope, v: string | null, viewer: 'new' | 'member', cur: PlanId, panel: Panel): string {
+function caption(d: Draft, scope: Scope, v: string | null, viewer: Viewer, cur: PlanId, panel: Panel, step: string): string {
   const cfg = resolveCfg(d, scope, v);
   if (scope === 'profile') return '';
-  if (viewer === 'member' && panel === 'checkout' && cfg.native) return 'Members upgrade in one step and never see checkout. Pick New subscriber to see it.';
-  if (!cfg.native) return scope === 'article' ? 'Paying on the page is off here, so the button opens the subscribe page.' : 'Paying on the page is off here, so people go to the subscribe page.';
+  if (viewer === 'saved' && step === 'Checkout') return 'The title, small line and plans can change. The rest is fixed.';
+  if (viewer === 'member' && panel === 'checkout') return 'Members upgrade in one step and never see checkout. Pick New to see it.';
   if (viewer === 'member') {
     const vis = visiblePlans(cfg, 'member', cur);
     if (!vis.length) return `${plan(cur).name} members see nothing here. No plan in this list is above theirs.`;
@@ -121,7 +124,7 @@ const esc = (t: string) => t.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
 type Spot = { key: string; re: RegExp; plan?: PlanId };
 
 // every piece of copy that can show in the preview, as a pattern ({discount} and friends match anything)
-function spotsFor(d: Draft, scope: Scope, v: string | null, viewer: 'new' | 'member'): Spot[] {
+function spotsFor(d: Draft, scope: Scope, v: string | null, viewer: Viewer): Spot[] {
   const out: Spot[] = [];
   const add = (key: string, text: string, planId?: PlanId) => {
     const t = norm(text);
@@ -134,7 +137,7 @@ function spotsFor(d: Draft, scope: Scope, v: string | null, viewer: 'new' | 'mem
   };
   const keys = new Set([...Object.keys(d.defaults), ...Object.keys(d.overrides[scope] ?? {})]);
   for (const k of keys) {
-    if (k.startsWith('plan.') || k.startsWith('rollout.')) continue;
+    if (k.startsWith('plan.') || k.startsWith('rollout.') || k === 'paywall.layout') continue;
     const val = get(d, scope, k, v);
     if (typeof val === 'string') add(k, val);
   }
@@ -161,33 +164,15 @@ function editableText(stage: HTMLElement, spots: Spot[]) {
   });
 }
 
-function openField(key: string, planId: PlanId | undefined, panels: Panel[]) {
-  const st = useStore.getState();
-  const p = panelOf(key);
-  if (p && panels.includes(p) && st.panel !== p) st.setPanel(p);
-  if (planId) st.setOpenPlan(planId);
-  else if (st.openPlan) st.setOpenPlan(null);
-  setTimeout(() => {
-    const f = document.querySelector<HTMLElement>(`.panel [data-key="${key}"]`);
-    if (!f) return;
-    const calm = matchMedia('(prefers-reduced-motion: reduce)').matches;
-    f.scrollIntoView({ block: 'center', behavior: calm ? 'auto' : 'smooth' });
-    f.querySelector<HTMLElement>('input, textarea, select, button')?.focus({ preventScroll: true });
-    f.classList.remove('is-found');
-    void f.offsetWidth;
-    f.classList.add('is-found');
-    setTimeout(() => f.classList.remove('is-found'), 1700);
-  }, 60);
-}
-
 export function PreviewPanel() {
   const { d, scope, v, pv, viewer } = useView();
   const setPv = useStore((s) => s.setPv);
   const offers = useStore((s) => s.offers);
-  const panels = panelsFor(scope);
   const cfg = resolveCfg(d, scope, v);
   const panel = useStore((s) => s.panel);
-  const cap = caption(d, scope, v, viewer, pv.cur, panel);
+  const canEdit = useCanEdit();
+  const steps = stepsFor(scope, cfg, viewer);
+  const cap = caption(d, scope, v, viewer, pv.cur, panel, steps[Math.min(pv.step, steps.length - 1)]);
   const area = useRef<HTMLDivElement>(null);
   const spots = useRef<Spot[]>([]);
   spots.current = spotsFor(d, scope, v, viewer);
@@ -216,8 +201,7 @@ export function PreviewPanel() {
     if (!el) return;
     e.preventDefault();
     e.stopPropagation();
-    const key = el.dataset.edit!;
-    openField(key, spots.current.find((s) => s.key === key)?.plan, panels);
+    openField(el.dataset.edit!);
   };
   return (
     <div className="pv">
@@ -229,14 +213,14 @@ export function PreviewPanel() {
           <Fa icon={faExpand} size={14} />
         </button>
       </div>
-      <div className="pv-area can-edit" ref={area} onClickCapture={onClick}>
+      <div className={cx('pv-area', canEdit && 'can-edit')} ref={area} onClickCapture={canEdit ? onClick : undefined}>
         <Stage device={pv.device} theme={pv.theme} fit="contain">
           <Flow cfg={cfg} scope={scope} viewer={viewer} cur={pv.cur} device={pv.device} step={pv.step} onStep={(step) => setPv({ step })} offers={offers} />
         </Stage>
       </div>
       <div className="pv-foot">
         <Steps />
-        {cap ? <p className="pv-cap">{cap}</p> : <p className="pv-tip">Click a title or a line of text to change it.</p>}
+        {cap ? <p className="pv-cap">{cap}</p> : <p className="pv-tip">{canEdit ? 'Click a title or a line of text to change it.' : 'Click through to see each screen.'}</p>}
       </div>
     </div>
   );
@@ -278,42 +262,50 @@ export function FullPreview() {
   );
 }
 
-// every variant of the test side by side, on the same step, viewer and device
+const PART_NAMES: Record<string, string> = { paywall: 'Paywall', checkout: 'Checkout', upgrade: 'Upgrade' };
+
+// every version of the test side by side, on the same screen, viewer and device
 export function Compare() {
   const { d, scope, t, pv, viewer } = useView();
   const setPv = useStore((s) => s.setPv);
   const offers = useStore((s) => s.offers);
   const close = () => setPv({ compare: false });
   const modal = useModal(close);
-  // open on the screen the test changes
+  const base = stepsFor(scope, resolveCfg(d, scope, null), viewer) as string[];
+  const part = (k: string, v: string) => panelFor(d, scope, k, v) ?? 'paywall';
+  // the screen a change shows on
+  const screen = (k: string, v: string) => (k === 'checkout.success' ? 'Success' : k === 'paywall.layout' ? 'Paywall' : stepForPanel(part(k, v), viewer));
+  const marks = new Set<string>();
+  t?.variants.forEach((x) => x.id !== 'a' && changedKeys(d, scope, x.id).forEach((k) => marks.add(screen(k, x.id))));
+  if (viewer === 'saved' && marks.has('Paywall')) marks.add('Checkout');
+  // open on the first screen where the versions differ
   useEffect(() => {
-    if (!t) return;
-    const steps = stepsFor(scope, resolveCfg(d, scope, null), viewer) as string[];
-    const i = steps.indexOf(stepForPanel(t.part, viewer));
-    // the editor behind follows, so closing lands on the tab being tested
-    useStore.getState().setPanel(t.part);
-    if (i >= 0) setPv({ step: i });
+    const i = base.findIndex((x) => marks.has(x));
+    if (i >= 0 && !marks.has(base[pv.step])) setPv({ step: i });
   }, [viewer]); // eslint-disable-line react-hooks/exhaustive-deps
   if (!t) return null;
+  const reach = testReach(d, scope);
+  const now = base[Math.min(pv.step, base.length - 1)];
   const edit = (id: string) => {
     const st = useStore.getState();
     st.setPv({ compare: false });
     st.setVariant(id === 'a' ? null : id);
-    st.setPanel(t.part);
   };
   return (
     <dialog className="fs" {...modal} aria-label="Compare versions">
-      <Bar title={`${t.name} · ${PARTS[t.part].name}`} onClose={close} />
+      <Bar title={t.name} onClose={close} />
       <div className="fs-cols" style={{ gridTemplateColumns: `repeat(${t.variants.length}, minmax(0, 1fr))` }}>
         {t.variants.map((x, i) => {
           const cfg = resolveCfg(d, scope, x.id === 'a' ? null : x.id);
           const keys = x.id === 'a' ? [] : changedKeys(d, scope, x.id);
+          // a version can open differently, so its screens are matched by name
+          const steps = stepsFor(scope, cfg, viewer) as string[];
           return (
             <div key={x.id} className="fs-col">
               <div className="fs-head">
                 <p className={cx('fs-name', `is-v${i}`)}>
                   <i />
-                  {x.name} <span>{x.split}%</span>
+                  {x.name} <span>{ofEveryone(x.split, reach)}% of everyone</span>
                 </p>
                 <button type="button" className="link" onClick={() => edit(x.id)}>
                   Edit
@@ -321,19 +313,28 @@ export function Compare() {
               </div>
               <div className="fs-col-stage">
                 <Stage device={pv.device} theme={pv.theme} fit="contain" max={1}>
-                  <Flow cfg={cfg} scope={scope} viewer={viewer} cur={pv.cur} device={pv.device} step={pv.step} onStep={(step) => setPv({ step })} offers={offers} />
+                  <Flow cfg={cfg} scope={scope} viewer={viewer} cur={pv.cur} device={pv.device} step={Math.max(0, steps.indexOf(now))} onStep={(n) => setPv({ step: Math.max(0, base.indexOf(steps[n])) })} offers={offers} />
                 </Stage>
               </div>
-              {/* what this version changes, right under it */}
+              {/* what this version changes, by part of the flow */}
               <ul className="fs-what">
                 {x.id === 'a' ? (
                   <li className="is-quiet">As it is now</li>
                 ) : keys.length ? (
-                  keys.map((k) => (
-                    <li key={k}>
-                      <b>{fieldLabel(k)}</b> {show(get(d, scope, k, x.id))}
-                    </li>
-                  ))
+                  (['paywall', 'checkout', 'upgrade'] as const).map((p) => {
+                    const mine = keys.filter((k) => part(k, x.id) === p);
+                    if (!mine.length) return null;
+                    return (
+                      <li key={p}>
+                        <b>{PART_NAMES[p]}</b>
+                        {mine.map((k) => (
+                          <span key={k}>
+                            {fieldLabel(k)}: {show(get(d, scope, k, x.id), k)}
+                          </span>
+                        ))}
+                      </li>
+                    );
+                  })
                 ) : (
                   <li className="is-quiet">No changes yet</li>
                 )}
@@ -343,7 +344,7 @@ export function Compare() {
         })}
       </div>
       <div className="fs-foot">
-        <Steps />
+        <Steps marks={marks} />
       </div>
     </dialog>
   );

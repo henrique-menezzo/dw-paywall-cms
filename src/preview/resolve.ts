@@ -1,6 +1,6 @@
 import { INITIATORS, plan, type Badge, type Discount, type Display, type Layout, type Method, type PlanId, type Scope } from '../data';
 import { price, type Price } from '../price';
-import { get, getPlans, getStr, type Draft } from '../store';
+import { get, getPlans, getStr, type Draft, type Viewer } from '../store';
 
 export type PlanView = {
   id: PlanId;
@@ -15,7 +15,6 @@ export type PlanView = {
   p: Price;
 };
 export type Cfg = {
-  native: boolean;
   traffic: number;
   layout: Layout;
   title: string;
@@ -54,9 +53,8 @@ export function planView(d: Draft, scope: Scope, id: PlanId, v: string | null): 
 export function resolveCfg(d: Draft, scope: Scope, v: string | null = null): Cfg {
   const s = (k: string) => getStr(d, scope, k, v);
   return {
-    native: !!get(d, scope, 'rollout.native', v),
     traffic: Number(get(d, scope, 'rollout.traffic', v) ?? 100),
-    layout: ((get(d, scope, 'paywall.layout', v) as Layout) || 'drawer'),
+    layout: (get(d, scope, 'paywall.layout', v) as Layout) || 'modal',
     title: s('paywall.title'),
     upgradeTitle: s('paywall.upgradeTitle'),
     subtitle: s('paywall.subtitle'),
@@ -82,16 +80,17 @@ export function resolveCfg(d: Draft, scope: Scope, v: string | null = null): Cfg
 }
 
 // what a member on `cur` sees: only plans above theirs, and only the ones this entry point includes
-export const visiblePlans = (cfg: Cfg, viewer: 'new' | 'member', cur: PlanId) => (viewer === 'new' ? cfg.plans : cfg.plans.filter((p) => plan(p.id).rank > plan(cur).rank));
+export const visiblePlans = (cfg: Cfg, viewer: Viewer, cur: PlanId) => (viewer !== 'member' ? cfg.plans : cfg.plans.filter((p) => plan(p.id).rank > plan(cur).rank));
 
-export type StepName = 'Offer card' | 'Profile' | 'Paywall' | 'Checkout' | 'Success' | 'Upgrade' | 'Confirm' | 'Done' | 'Default experience';
-export function stepsFor(scope: Scope, cfg: Cfg, viewer: 'new' | 'member'): StepName[] {
+export type StepName = 'Offer card' | 'Profile' | 'Paywall' | 'Checkout' | 'Success' | 'Upgrade' | 'Confirm' | 'Done';
+// paying always happens in the pop-up. The drawer only changes the first screen
+export function stepsFor(scope: Scope, cfg: Cfg, viewer: Viewer): StepName[] {
   if (scope === 'profile') return ['Profile'];
-  // the article sheet shows either way; without native checkout its button opens the subscribe page
-  if (!cfg.native && scope === 'article') return ['Paywall', 'Default experience'];
-  if (!cfg.native) return scope === 'manageMembershipOffer' ? ['Offer card', 'Default experience'] : ['Default experience'];
   if (scope === 'manageMembershipOffer') return ['Offer card', 'Paywall', 'Confirm', 'Done'];
-  return viewer === 'new' ? ['Paywall', 'Checkout', 'Success', 'Upgrade'] : ['Paywall', 'Confirm', 'Done'];
+  if (viewer === 'member') return ['Paywall', 'Confirm', 'Done'];
+  // with a saved card, plans and payment share the pop-up's screen
+  if (viewer === 'saved' && cfg.layout === 'modal') return ['Checkout', 'Success', 'Upgrade'];
+  return ['Paywall', 'Checkout', 'Success', 'Upgrade'];
 }
 
 export const behindFor = (scope: Scope) => (scope === 'default' ? 'video' : scope === 'profile' ? 'account' : INITIATORS.find((i) => i.id === scope)!.behind);

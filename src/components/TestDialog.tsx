@@ -1,9 +1,9 @@
 import { useState } from 'react';
 import { faXmark } from '@fortawesome/free-solid-svg-icons';
 import { Fa } from './Icon';
-import { Plain, Seg, Toggle, cx, useModal } from './Setting';
-import { partsFor, testFor, versionChanges, useDraft, useStore } from '../store';
-import { PARTS, type InitiatorId, type TestPart } from '../data';
+import { Plain, Toggle, cx, useModal } from './Setting';
+import { ofEveryone, testFor, testReach, versionChanges, useDraft, useStore } from '../store';
+import type { InitiatorId } from '../data';
 
 export function TestDialog({ scope }: { scope: InitiatorId }) {
   const d = useDraft();
@@ -17,38 +17,11 @@ export function TestDialog({ scope }: { scope: InitiatorId }) {
   const endTest = useStore((s) => s.endTest);
   const deleteTest = useStore((s) => s.deleteTest);
   const say = useStore((s) => s.say);
-  const createTest = useStore((s) => s.createTest);
-  const setPanel = useStore((s) => s.setPanel);
   const [ending, setEnding] = useState(false);
   const [keep, setKeep] = useState('a');
   const modal = useModal(close);
-  const parts = partsFor(scope);
-  // a new test starts by picking the one part it changes
-  if (!t)
-    return (
-      <dialog className="md" {...modal} aria-labelledby="md-t">
-        <div className="md-dim" onClick={close} />
-        <div className="md-box">
-          <header className="md-head">
-            <h3 id="md-t">What do you want to test?</h3>
-            <button type="button" className="icon-btn" onClick={close} aria-label="Close">
-              <Fa icon={faXmark} size={16} />
-            </button>
-          </header>
-          <p className="md-sub">Pick one part. The rest stays the same for every version, so you’ll know what made the difference.</p>
-          <div className="radios">
-            {parts.map((p) => (
-              <button key={p} type="button" className="radio" onClick={() => createTest(scope, p)}>
-                <span>
-                  <b>{PARTS[p].name}</b>
-                  <small>{PARTS[p].what}</small>
-                </span>
-              </button>
-            ))}
-          </div>
-        </div>
-      </dialog>
-    );
+  if (!t) return null;
+  const reach = testReach(d, scope);
   const total = t.variants.reduce((a, v) => a + v.split, 0);
   const running = t.status === 'live' && !!t.started;
   const rename = (id: string, name: string) => editTest(t.id, { variants: t.variants.map((v) => (v.id === id ? { ...v, name } : v)) });
@@ -99,20 +72,6 @@ export function TestDialog({ scope }: { scope: InitiatorId }) {
             <Plain label="Name">
               <input className="i" value={t.name} onChange={(e) => editTest(t.id, { name: e.target.value })} />
             </Plain>
-            <Plain label="What it changes" hint={running ? 'A live test keeps the part it started with.' : PARTS[t.part].what + '.'}>
-              {running ? (
-                <p className="md-part">{PARTS[t.part].name}</p>
-              ) : (
-                <Seg<TestPart>
-                  value={t.part}
-                  set={(part) => {
-                    editTest(t.id, { part });
-                    setPanel(part);
-                  }}
-                  options={parts.map((p) => ({ value: p, label: PARTS[p].name }))}
-                />
-              )}
-            </Plain>
             {running ? (
               <p className="md-text">
                 <span className="live-dot" /> Live since {t.started}
@@ -123,7 +82,7 @@ export function TestDialog({ scope }: { scope: InitiatorId }) {
                 <Toggle on={t.status === 'live'} set={(on) => editTest(t.id, { status: on ? 'live' : 'draft' })} />
               </div>
             )}
-            <Plain label="Who gets what">
+            <Plain label="Who gets what" hint={reach < 100 ? `The test runs on the ${reach}% who see the pop-up. The other ${100 - reach}% see the drawer.` : undefined}>
               <div className="split-bar">
                 {t.variants.map((v, i) => (
                   <i key={v.id} className={`is-v${i}`} style={{ width: `${(v.split / Math.max(total, 100)) * 100}%` }} />
@@ -138,6 +97,7 @@ export function TestDialog({ scope }: { scope: InitiatorId }) {
                       <input className="i" type="number" min={0} max={100} value={v.split} onChange={(e) => setSplit(v.id, Number(e.target.value))} aria-label={`${v.name} share`} />
                       <i>%</i>
                     </span>
+                    <small>{ofEveryone(v.split, reach)}% of everyone</small>
                     {v.id !== 'a' && t.variants.length > 2 ? (
                       <button type="button" className="icon-btn" aria-label={`Remove ${v.name}`} onClick={() => removeVariant(v.id)}>
                         <Fa icon={faXmark} size={12} />

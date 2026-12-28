@@ -74,47 +74,48 @@ export const scopeName = (s: Scope) => (s === 'default' ? 'Default' : s === 'pro
 // ---------- settings ----------
 // One flat key per setting. Plan settings are plan.<id>.<field>.
 export type Section = 'rollout' | 'paywall' | 'plans' | 'checkout' | 'upgrade';
-export type Layout = 'drawer' | 'sheet' | 'modal';
+// modal = native checkout in a pop-up. drawer = native checkout off, the old paywall that comes up from the bottom
+export type Layout = 'modal' | 'drawer';
+export const LAYOUT_NAMES: Record<Layout, string> = { modal: 'Pop-up', drawer: 'Drawer' };
 export type FieldDef = { label: string; section: Section; help?: string };
 
 export const FIELDS: Record<string, FieldDef> = {
-  'rollout.native': { label: 'Pay without leaving the page', section: 'rollout' },
-  'rollout.traffic': { label: 'Shown to', section: 'rollout' },
-  'paywall.layout': { label: 'Layout', section: 'paywall' },
+  'paywall.layout': { label: 'What people see', section: 'rollout' },
+  'rollout.traffic': { label: 'Pop-up shown to', section: 'rollout' },
   'paywall.title': { label: 'Title', section: 'paywall' },
-  'paywall.upgradeTitle': { label: 'Title for members upgrading', section: 'paywall', help: 'Leave empty to show the title.' },
-  'paywall.subtitle': { label: 'Line under the button', section: 'paywall' },
+  'paywall.upgradeTitle': { label: 'Title for members upgrading', section: 'paywall' },
+  'paywall.subtitle': { label: 'Small line', section: 'paywall' },
   'paywall.cta': { label: 'Button', section: 'paywall', help: 'A plan with its own button label uses that one when it’s selected.' },
   'plans.list': { label: 'Plans shown', section: 'plans' },
   'plans.preselect': { label: 'Selected when it opens', section: 'plans' },
   'checkout.dismiss': { label: 'Close link for members', section: 'checkout', help: 'Members who don’t want to upgrade.' },
-  'checkout.freeMember': { label: 'Close link for everyone else', section: 'checkout', help: 'People without a paid plan.' },
-  'checkout.express': { label: 'Express checkout heading', section: 'checkout' },
+  'checkout.freeMember': { label: 'Close link', section: 'checkout', help: 'People without a paid plan.' },
+  'checkout.express': { label: 'Apple Pay and Google Pay heading', section: 'checkout' },
   'checkout.success': { label: 'Success message', section: 'checkout' },
   'checkout.methods': { label: 'Payment methods', section: 'checkout' },
-  'upgrade.offerHeading': { label: 'Heading', section: 'upgrade' },
-  'upgrade.offerLabel': { label: 'Plan label', section: 'upgrade' },
-  'upgrade.offerCta': { label: 'Button', section: 'upgrade' },
-  'upgrade.cta': { label: 'Button', section: 'upgrade' },
+  'upgrade.offerHeading': { label: 'Offer heading', section: 'upgrade' },
+  'upgrade.offerLabel': { label: 'Offer plan label', section: 'upgrade' },
+  'upgrade.offerCta': { label: 'Offer button', section: 'upgrade' },
+  'upgrade.cta': { label: 'Upgrade button', section: 'upgrade' },
   'upgrade.upgrading': { label: 'While upgrading', section: 'upgrade' },
   'upgrade.success': { label: 'When it’s done', section: 'upgrade' },
   'upgrade.credit': { label: 'Credit line', section: 'upgrade' },
   'upgrade.dueToday': { label: 'Due today line', section: 'upgrade' },
 };
 export const PLAN_FIELDS: Record<string, string> = {
-  title: 'Display title',
-  desc: 'Description',
-  cta: 'Button',
-  badge: 'Badge',
-  discount: 'Discount',
-  discountBadge: 'Discount badge',
-  display: 'Price display',
-  actual: 'Actual price',
+  title: 'title',
+  desc: 'description',
+  cta: 'button',
+  badge: 'badge',
+  discount: 'discount',
+  discountBadge: 'discount badge',
+  display: 'price display',
+  actual: 'actual price',
 };
 export function fieldLabel(key: string): string {
   if (key.startsWith('plan.')) {
     const [, id, f] = key.split('.');
-    return `${plan(id as PlanId).name} · ${PLAN_FIELDS[f]}`;
+    return `${plan(id as PlanId).name} ${PLAN_FIELDS[f]}`;
   }
   return FIELDS[key]?.label ?? key;
 }
@@ -146,11 +147,9 @@ function planDefaults(id: PlanId, v: { title: string; desc: string; cta?: string
 }
 
 export const DEFAULTS: Values = {
-  // Not in the checkout config: video and episode_all_access have no entry there. Treated as On; check with dev.
-  'rollout.native': true,
+  'paywall.layout': 'modal',
   'rollout.traffic': 100,
-  'paywall.layout': 'drawer',
-  'paywall.title': 'Get 50% Off Annual Plans',
+  'paywall.title': 'Choose Your Plan',
   'paywall.upgradeTitle': '',
   'paywall.subtitle': 'Cancel anytime.',
   'paywall.cta': 'CONTINUE TO PAYMENT',
@@ -158,8 +157,8 @@ export const DEFAULTS: Values = {
   'plans.preselect': '',
   ...planDefaults('reader', { title: 'Articles', desc: 'All articles. No premium video access.', cta: 'START YOUR TRIAL', badge: { style: 'default', text: '7-DAY TRIAL' } }),
   ...planDefaults('insider', { title: 'Monthly', desc: 'All articles, films, shows & documentaries.' }),
-  ...planDefaults('insider_plus', { title: 'Annual', desc: 'All articles, films, shows & documentaries.', badge: { style: 'red', text: 'MOST POPULAR' }, discount: { code: 'bf', pct: 52 } }),
-  ...planDefaults('all_access', { title: 'All Access', desc: 'Full content library, plus private Q&As with hosts.', cta: 'CONTINUE TO PAYMENT', discount: { code: 'bf', pct: 52 } }),
+  ...planDefaults('insider_plus', { title: 'Annual', desc: 'All articles, films, shows & documentaries.', badge: { style: 'red', text: 'MOST POPULAR' } }),
+  ...planDefaults('all_access', { title: 'All Access', desc: 'Full content library, plus private Q&As with hosts.', cta: 'CONTINUE TO PAYMENT' }),
   ...planDefaults('lifetime', { title: 'Lifetime Membership', desc: 'Enjoy lifetime access to every All Access benefit, with no renewal fees.', cta: 'JOIN FOR LIFE' }),
   'checkout.dismiss': 'Maybe Later',
   'checkout.freeMember': 'Continue as a free member',
@@ -193,13 +192,15 @@ export const SEED_OVERRIDES: Partial<Record<Scope, Values>> = {
     'plan.insider_plus.badge': { style: 'inverse', text: 'MOST POPULAR' },
   },
   article: {
-    'rollout.native': false,
-    'paywall.layout': 'sheet',
+    'paywall.layout': 'drawer',
     'checkout.dismiss': 'Continue to Read',
     'plans.list': ['reader', 'insider_plus', 'all_access'],
     'paywall.title': 'Get 50% off plans with video',
     'plan.insider_plus.title': 'Articles + Video',
     'plan.all_access.title': 'Full Access',
+    // the title promises 50% off, so the discount lives here now that Default has none
+    'plan.insider_plus.discount': { code: 'bf', pct: 52 },
+    'plan.all_access.discount': { code: 'bf', pct: 52 },
   },
   article_cta: {
     'plans.list': ['reader', 'insider_plus', 'all_access'],
@@ -213,8 +214,7 @@ export const SEED_OVERRIDES: Partial<Record<Scope, Values>> = {
     'paywall.title': 'Subscribe to Send a Mailbag Question',
     'paywall.upgradeTitle': 'Upgrade to All Access to Send a Mailbag Question',
   },
-  homepage: { 'rollout.native': false, 'rollout.traffic': 0 },
-  signUpButton: { 'rollout.native': false },
+  homepage: { 'paywall.layout': 'drawer' },
   manageMembershipOffer: {
     'plans.list': ['all_access'],
     'paywall.upgradeTitle': 'Save $124.50. Get Everything.',
@@ -255,20 +255,13 @@ export const SEED_OFFERS: OfferCard[] = [
 
 // ---------- A/B tests ----------
 export type Variant = { id: string; name: string; split: number; values: Values };
-// a test changes one part of the flow; everything else stays the same for every version
-export type TestPart = 'paywall' | 'checkout' | 'upgrade';
-export const PARTS: Record<TestPart, { name: string; what: string }> = {
-  paywall: { name: 'Paywall', what: 'Title, plans, prices, button and layout' },
-  checkout: { name: 'Checkout', what: 'Payment methods, express checkout and the success message' },
-  upgrade: { name: 'Upgrade', what: 'The offer after someone subscribes and the upgrade for members' },
-};
-export type Test = { id: string; scope: InitiatorId; name: string; part: TestPart; status: 'draft' | 'live' | 'ended'; started?: string; variants: Variant[] };
+// a test covers the whole flow of one entry point: a version can change anything in it
+export type Test = { id: string; scope: InitiatorId; name: string; status: 'draft' | 'live' | 'ended'; started?: string; variants: Variant[] };
 export const SEED_TESTS: Test[] = [
   {
     id: 't1',
     scope: 'episode',
     name: 'Charm prices',
-    part: 'paywall',
     status: 'live',
     started: 'Dec 1, 2026',
     variants: [
@@ -277,11 +270,21 @@ export const SEED_TESTS: Test[] = [
         id: 'b',
         name: 'Charm prices',
         split: 50,
-        values: { 'plan.insider.display': 'charm', 'plan.insider_plus.display': 'charm', 'plan.all_access.display': 'charm' },
+        values: {
+          'plan.insider.display': 'charm',
+          'plan.insider_plus.display': 'charm',
+          'plan.all_access.display': 'charm',
+          'upgrade.offerHeading': 'Get {plan} today for {discount}',
+        },
       },
     ],
   },
 ];
+// the tested entry point is still being rolled out, so the versions share the 50% who get the pop-up
+export const SEED_TEST_OVERRIDES: Partial<Record<Scope, Values>> = { episode: { 'rollout.traffic': 50 } };
+
+// V1 (the root link) edits and publishes. V2 (/v2/) adds the A/B tests.
+export const AB = document.documentElement.dataset.edition === '2';
 
 // ---------- Recurly (simulated lookup) ----------
 export const RECURLY: Record<string, { pct: number; plans: PlanId[] }> = {
@@ -290,13 +293,14 @@ export const RECURLY: Record<string, { pct: number; plans: PlanId[] }> = {
   spring30: { pct: 30, plans: ['insider', 'insider_plus', 'all_access'] },
   readers20: { pct: 20, plans: ['reader'] },
 };
-export type CodeCheck = { state: 'ok' | 'pct' | 'plan' | 'missing'; pct?: number };
+// the % always comes from Recurly; people only type the code
+export const discountFor = (code: string): Discount => ({ code, pct: RECURLY[code.trim()]?.pct ?? 0 });
+export type CodeCheck = { state: 'ok' | 'plan' | 'missing'; pct?: number };
 export function checkCode(d: Discount, id: PlanId): CodeCheck | null {
   if (!d || !d.code.trim()) return null;
   const r = RECURLY[d.code.trim()];
   if (!r) return { state: 'missing' };
   if (!r.plans.includes(id)) return { state: 'plan', pct: r.pct };
-  if (r.pct !== d.pct) return { state: 'pct', pct: r.pct };
   return { state: 'ok', pct: r.pct };
 }
 

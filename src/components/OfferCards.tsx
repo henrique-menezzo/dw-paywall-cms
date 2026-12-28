@@ -3,7 +3,7 @@ import { Fa } from './Icon';
 import { MEMBER_PLANS, PLANS, plan, type Discount, type OfferCard, type PlanId } from '../data';
 import { money } from '../price';
 import { get, useDraft, useStore } from '../store';
-import { Card, Chips, cx, Plain, Seg, Text, Toggle } from './Setting';
+import { Card, Chips, cx, Plain, Seg, Text, Toggle, useCanEdit } from './Setting';
 
 const B = import.meta.env.BASE_URL + 'img/';
 const src = (img: string) => (img.startsWith('img/') ? B + img.slice(4) : img);
@@ -14,6 +14,7 @@ function OfferEditor({ o, onBack, many }: { o: OfferCard; onBack: () => void; ma
   const remove = useStore((s) => s.removeOffer);
   const add = useStore((s) => s.addOffer);
   const setPv = useStore((s) => s.setPv);
+  const canEdit = useCanEdit();
   const d = useDraft();
   const e = (patch: Partial<OfferCard>) => edit(o.id, patch);
   const disc = get(d, 'manageMembershipOffer', `plan.${o.targetPlan}.discount`) as Discount;
@@ -119,7 +120,7 @@ function OfferEditor({ o, onBack, many }: { o: OfferCard; onBack: () => void; ma
         <Text value={o.cta} set={(v) => e({ cta: v as string })} />
       </Plain>
       </Card>
-      <div className="pd-foot">
+      {canEdit && <div className="pd-foot">
         <button type="button" className="link" onClick={add}>
           Add another card
         </button>
@@ -133,7 +134,7 @@ function OfferEditor({ o, onBack, many }: { o: OfferCard; onBack: () => void; ma
         >
           Delete this card
         </button>
-      </div>
+      </div>}
     </div>
   );
 }
@@ -144,6 +145,7 @@ export function OfferCards() {
   const setOpen = useStore((s) => s.setOpenOffer);
   const add = useStore((s) => s.addOffer);
   const setPv = useStore((s) => s.setPv);
+  const canEdit = useCanEdit();
   const many = offers.length > 1;
   const cur = offers.find((o) => o.id === open) ?? (!many ? offers[0] : undefined);
   if (cur) return <OfferEditor o={cur} many={many} onBack={() => setOpen(null)} />;
@@ -168,9 +170,11 @@ export function OfferCards() {
           </div>
         ))}
       </div>
-      <button type="button" className="link" onClick={add}>
-        New offer card
-      </button>
+      {canEdit && (
+        <button type="button" className="link" onClick={add}>
+          New offer card
+        </button>
+      )}
     </Card>
   );
 }

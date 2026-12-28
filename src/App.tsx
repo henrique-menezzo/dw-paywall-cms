@@ -6,7 +6,7 @@ import { Overview } from './pages/Overview';
 import { Editor } from './pages/Editor';
 import { TestDialog } from './components/TestDialog';
 import { useStore } from './store';
-import type { InitiatorId } from './data';
+import { AB, type InitiatorId } from './data';
 
 export function App() {
   const route = useStore((s) => s.route);
@@ -18,8 +18,8 @@ export function App() {
   return (
     <>
       <Shell>{route === 'hub' ? <Hub /> : route === 'overview' ? <Overview /> : <Editor />}</Shell>
-      {route === 'editor' && compare ? <Compare /> : route === 'editor' && full ? <FullPreview /> : null}
-      {route === 'editor' && testOpen && scope !== 'default' && scope !== 'profile' && <TestDialog scope={scope as InitiatorId} />}
+      {AB && route === 'editor' && compare ? <Compare /> : route === 'editor' && full ? <FullPreview /> : null}
+      {AB && route === 'editor' && testOpen && scope !== 'default' && scope !== 'profile' && <TestDialog scope={scope as InitiatorId} />}
       {publishOpen && <PublishDrawer />}
       <Toast />
     </>

@@ -166,10 +166,8 @@ function Card({ v, on, onPick, m, solo }: { v: PlanView; on: boolean; onPick: ()
     <button type="button" className={cx('dw-card', on && 'is-on', solo && 'is-solo')} onClick={onPick} role="radio" aria-checked={on}>
       {m || solo ? (
         <>
-          <span className="dw-card-top">
-            <b className="dw-card-name">{v.title}</b>
-            <Badges v={v} />
-          </span>
+          <Badges v={v} center />
+          <b className="dw-card-name">{v.title}</b>
           <Price v={v} size="lg" />
           <span className="dw-billed">{v.p.billed}</span>
           {!solo && v.desc && <span className="dw-desc">{v.desc}</span>}
@@ -267,7 +265,7 @@ function Sheet({ device, title, sub, plans, chosen, onPick, cta, onCta, onClose,
 
 // The native checkout modal's plan step, as the site builds it (checkoutModal + planSelectorStep + checkoutPlanTile).
 // Desktop: a 587px box in the middle. Phone: it comes up from the bottom and takes 90% of the screen.
-function PlanModal({ device, title, sub, plans, chosen, onPick, cta, onCta, onClose, link }: { device: Device; title: string; sub: string; plans: PlanView[]; chosen: PlanId; onPick: (id: PlanId) => void; cta: string; onCta: () => void; onClose: () => void; link: string }) {
+function PlanModal({ device, title, sub, plans, chosen, onPick, cta, onCta, onClose, link, saved }: { device: Device; title: string; sub: string; plans: PlanView[]; chosen: PlanId; onPick: (id: PlanId) => void; cta: string; onCta: () => void; onClose: () => void; link: string; saved?: boolean }) {
   const m = device === 'mobile';
   const variant = (st: string) => (st === 'red' ? 'is-brand' : st === 'default' ? 'is-neutral' : 'is-inverse');
   return (
@@ -310,12 +308,18 @@ function PlanModal({ device, title, sub, plans, chosen, onPick, cta, onCta, onCl
                 </button>
               ))}
             </div>
+            {saved && <SavedCard v={plans.find((p) => p.id === chosen)!} />}
           </div>
         </div>
         <div className="dw-cm-bottom">
           <button type="button" className="dw-cm-cta" onClick={onCta}>
-            {cta}
+            {saved ? 'Agree and continue' : cta}
           </button>
+          {saved && (
+            <p className="dw-safe">
+              <I n="shield" s={15} /> Secure and Encrypted
+            </p>
+          )}
           {link && (
             <button type="button" className="dw-cm-link" onClick={onClose}>
               {link}
@@ -324,6 +328,38 @@ function PlanModal({ device, title, sub, plans, chosen, onPick, cta, onCta, onCl
         </div>
       </div>
     </div>
+  );
+}
+
+// Someone with a card on file pays right under the plans. The site fixes these texts, so the CMS doesn't edit them.
+function SavedCard({ v }: { v: PlanView }) {
+  const every = { year: '12 months', month: 'month', once: '' }[plan(v.id).cadence];
+  return (
+    <>
+      <div className="dw-method is-saved">
+        <p>
+          <b>Payment method</b>
+          <span>Add payment method</span>
+        </p>
+        <div className="dw-saved">
+          <svg width="28" height="18" viewBox="0 0 28 18" aria-hidden>
+            <circle cx="9" cy="9" r="9" fill="#eb001b" />
+            <circle cx="19" cy="9" r="9" fill="#f79e1b" />
+            <path d="M14 1.52a9 9 0 0 1 0 14.96 9 9 0 0 1 0-14.96z" fill="#ff5f00" />
+          </svg>
+          <span>MasterCard •••• 6526 (11/29)</span>
+          <u>Edit</u>
+          <i className="dw-radio" />
+        </div>
+      </div>
+      <p className="dw-code-link">
+        <u>Have an offer code?</u>
+      </p>
+      <p className="dw-legal">
+        By clicking <b>Agree and Continue</b>, you authorize The Daily Wire to charge your card today with the amount shown above plus tax
+        {every && `, and after ${every === 'month' ? '1 month' : every}, your subscription will automatically renew every ${every} at ${money2(v.p.full)} USD plus tax`}. {every && 'You can cancel any time before the next renewal. '}Fees for unused time are non-refundable.
+      </p>
+    </>
   );
 }
 
@@ -375,6 +411,7 @@ export type FlowProps = {
 export function Flow({ cfg, scope, viewer, cur, device, step, onStep, offers }: FlowProps) {
   const m = device === 'mobile';
   const member = viewer === 'member';
+  const saved = viewer === 'saved';
   const steps = stepsFor(scope, cfg, viewer);
   const name = steps[Math.min(step, steps.length - 1)];
   const shown = visiblePlans(cfg, viewer, cur);
@@ -406,7 +443,7 @@ export function Flow({ cfg, scope, viewer, cur, device, step, onStep, offers }: 
   };
 
   const behind = behindFor(scope);
-  const anon = !member;
+  const anon = viewer === 'new';
   const gate: Gate | undefined = scope === 'article' ? { anon, onOpen: () => setClosed(false) } : undefined;
   const pageBehind = behind === 'account' ? 'home' : behind;
 
@@ -495,24 +532,13 @@ export function Flow({ cfg, scope, viewer, cur, device, step, onStep, offers }: 
     );
   }
 
-  if (name === 'Default experience') {
-    return (
-      <Page kind={behind} device={device} member={member}>
-        <div className="dw-note">
-          <b>Native checkout is off here</b>
-          <span>People get the default experience: the standard subscribe page.</span>
-        </div>
-      </Page>
-    );
-  }
-
   if (!chosen) {
     return (
-      <Page kind={pageBehind} device={device} member={member} gate={gate}>
+      <Page kind={pageBehind} device={device} member={!anon} gate={gate}>
         <div className="dw-note">
           <b>Nothing to upgrade to</b>
           <span>
-            {member ? `No plan here is above ${plan(cur).name}. This member gets the default experience.` : 'This entry point shows no plans.'}
+            {member ? `No plan here is above ${plan(cur).name}, so this member doesn’t see a paywall.` : 'This entry point shows no plans.'}
           </span>
         </div>
       </Page>
@@ -527,34 +553,36 @@ export function Flow({ cfg, scope, viewer, cur, device, step, onStep, offers }: 
     </span>
   ) : undefined;
 
-  // ---- 1. paywall: drawer (standard), sheet (articles) or modal
+  const opening = name === 'Paywall' || (name === 'Checkout' && step === 0);
+  if (closed && opening)
+    return (
+      <Page kind={pageBehind} device={device} member={!anon} gate={gate}>
+        {!gate && (
+          <button type="button" className="dw-reopen" onClick={() => setClosed(false)}>
+            Paywall closed · Show again
+          </button>
+        )}
+      </Page>
+    );
+
+  // ---- 1. paywall: the pop-up, or the drawer. The article has its own drawer
   if (name === 'Paywall') {
-    if (closed)
-      return (
-        <Page kind={pageBehind} device={device} member={member} gate={gate}>
-          {!gate && (
-            <button type="button" className="dw-reopen" onClick={() => setClosed(false)}>
-              Paywall closed · Show again
-            </button>
-          )}
-        </Page>
-      );
     const title = member && cfg.upgradeTitle ? cfg.upgradeTitle : cfg.title;
-    if (cfg.layout === 'sheet')
+    if (cfg.layout === 'drawer' && scope === 'article')
       return (
-        <Page kind={pageBehind} device={device} member={member} gate={gate}>
+        <Page kind={pageBehind} device={device} member={!anon} gate={gate}>
           <Sheet device={device} title={title} sub={cfg.subtitle} plans={shown} chosen={chosen.id} onPick={setPick} cta={ctaLabel} onCta={() => onStep(step + 1)} onClose={() => setClosed(true)} anon={anon} />
         </Page>
       );
     if (cfg.layout === 'modal')
       return (
-        <Page kind={pageBehind} device={device} member={member} gate={gate}>
+        <Page kind={pageBehind} device={device} member={!anon} gate={gate}>
           {/* members don't get the free-member link on the site's modal */}
-          <PlanModal device={device} title={title} sub={member ? '' : cfg.subtitle} plans={shown} chosen={chosen.id} onPick={setPick} cta={ctaLabel} onCta={() => onStep(step + 1)} onClose={() => setClosed(true)} link={member ? '' : cfg.freeMember} />
+          <PlanModal device={device} title={title} sub={member ? '' : cfg.subtitle} plans={shown} chosen={chosen.id} onPick={setPick} cta={ctaLabel} onCta={() => onStep(step + 1)} onClose={() => setClosed(true)} link={anon ? cfg.freeMember : ''} />
         </Page>
       );
     return (
-      <Page kind={pageBehind} device={device} member={member} gate={gate}>
+      <Page kind={pageBehind} device={device} member={!anon} gate={gate}>
         <Surface device={device} kind="drawer" top={loginBar} onClose={() => setClosed(true)}>
           <div className={cx('dw-pw', solo && 'is-solo', m ? 'is-m' : 'is-d', `n${shown.length}`)}>
             <Logo h={m ? 13 : 14} />
@@ -599,11 +627,17 @@ export function Flow({ cfg, scope, viewer, cur, device, step, onStep, offers }: 
   );
 
   // ---- 2. new subscriber pays
+  if (name === 'Checkout' && saved)
+    return (
+      <Page kind={pageBehind} device={device} member gate={gate}>
+        <PlanModal saved device={device} title={cfg.title} sub={cfg.subtitle} plans={shown} chosen={chosen.id} onPick={setPick} cta="" onCta={() => onStep(step + 1)} onClose={() => (step === 0 ? setClosed(true) : onStep(0))} link="" />
+      </Page>
+    );
   if (name === 'Checkout') {
     const card = cfg.methods.includes('card');
     const express = cfg.methods.filter((x) => x !== 'card');
     return (
-      <Page kind={pageBehind} device={device} member={member} gate={gate}>
+      <Page kind={pageBehind} device={device} member={!anon} gate={gate}>
         <Surface device={device} kind="modal" onClose={() => onStep(0)}>
           <div className="dw-pay">
             <h2 className="dw-h">Payment Details</h2>

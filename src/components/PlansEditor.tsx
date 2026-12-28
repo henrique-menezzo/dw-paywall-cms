@@ -5,7 +5,7 @@ import { PLANS, plan, type Badge, type Discount, type Display, type PlanId } fro
 import { changedKeys, testFor, useDraft, useStore } from '../store';
 import { planView } from '../preview/resolve';
 import { money } from '../price';
-import { ActualCtl, BadgeCtl, Card, DiscountCtl, DisplayCtl, Field, Mark, Text, Toggle, cx, useSetting } from './Setting';
+import { ActualCtl, BadgeCtl, Card, DiscountCtl, DisplayCtl, Field, Mark, Text, Toggle, cx, useCanEdit, useSetting } from './Setting';
 
 function useV() {
   const d = useDraft();
@@ -56,6 +56,7 @@ function PlanRow({ id, i, drag, onOpen, rest, onRemove }: { id: PlanId; i?: numb
 function PlanList({ onOpen }: { onOpen: (id: PlanId) => void }) {
   const s = useSetting('plans.list');
   const { d, scope, v } = useV();
+  const canEdit = useCanEdit();
   const list = (s.value as PlanId[]) ?? [];
   const [drag, setDrag] = useState<number | null>(null);
   const rest = PLANS.map((p) => p.id).filter((id) => !list.includes(id));
@@ -68,18 +69,18 @@ function PlanList({ onOpen }: { onOpen: (id: PlanId) => void }) {
   const profile = scope === 'profile';
   return (
     <Card title="Plans" aside={<Mark k="plans.list" label="Plans" />}>
-      <div className={cx('f', s.mine && 'is-changed', s.variant && 'in-variant', s.locked && 'is-locked')} data-key="plans.list">
+      <div className={cx('f', s.mine && 'is-changed', s.variant && 'in-variant')} data-key="plans.list">
         <div className="pl-list">
           {list.map((id, i) => (
             <PlanRow
               key={id}
               id={id}
-              i={i}
+              i={canEdit ? i : undefined}
               onOpen={() => onOpen(id)}
-              onRemove={() => s.set(list.filter((x) => x !== id))}
+              onRemove={canEdit ? () => s.set(list.filter((x) => x !== id)) : undefined}
               drag={{
-                draggable: true,
-                className: cx('pl-row', drag === i && 'is-drag'),
+                draggable: canEdit,
+                className: cx('pl-row', drag === i && 'is-drag', !canEdit && 'is-read'),
                 onDragStart: () => setDrag(i),
                 onDragOver: (e: DragEvent) => {
                   e.preventDefault();
@@ -94,7 +95,7 @@ function PlanList({ onOpen }: { onOpen: (id: PlanId) => void }) {
           ))}
           {list.length === 0 && <p className="warn">No plans. People here would have nothing to pick.</p>}
         </div>
-        {rest.length > 0 && (
+        {canEdit && rest.length > 0 && (
           <p className="pl-add">
             Add
             {rest.map((id) => (
@@ -104,7 +105,10 @@ function PlanList({ onOpen }: { onOpen: (id: PlanId) => void }) {
             ))}
           </p>
         )}
-        <p className="f-hint">{profile ? 'Drag to change the order. × takes a plan off.' : 'Drag to change the order. × takes a plan off. Members only see the plans above the one they have.'}</p>
+        <p className="f-hint">
+          {canEdit && 'Drag to change the order. × takes a plan off. '}
+          {!profile && 'Members only see the plans above the one they have.'}
+        </p>
       </div>
       {!profile && (
         <Field k="plans.preselect" label="Selected when it opens">
@@ -129,6 +133,7 @@ function PlanList({ onOpen }: { onOpen: (id: PlanId) => void }) {
 
 function PlanDetail({ id, onBack }: { id: PlanId; onBack: () => void }) {
   const { d, scope, v } = useV();
+  const canEdit = useCanEdit();
   const listS = useSetting('plans.list');
   const list = (listS.value as PlanId[]) ?? [];
   const pv = planView(d, scope, id, v);
@@ -192,7 +197,7 @@ function PlanDetail({ id, onBack }: { id: PlanId; onBack: () => void }) {
         </>
       )}
       </Card>
-      <div className="pd-foot">
+      {canEdit && <div className="pd-foot">
         {shown && list.length > 1 && (
           <span className="pd-move">
             <button type="button" className="link" disabled={at === 0} onClick={() => move(at - 1)}>
@@ -212,7 +217,7 @@ function PlanDetail({ id, onBack }: { id: PlanId; onBack: () => void }) {
             Show on this paywall
           </button>
         )}
-      </div>
+      </div>}
     </div>
   );
 }

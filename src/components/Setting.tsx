@@ -1,9 +1,13 @@
 import { createContext, useContext, useEffect, useId, useRef, useState, type ReactNode, type SyntheticEvent } from 'react';
-import { checkCode, initiator, plan, RECURLY, type Badge, type BadgeStyle, type Discount, type Display, type Method, type PlanId, type Value } from '../data';
+import { checkCode, discountFor, initiator, plan, RECURLY, type Badge, type BadgeStyle, type Discount, type Display, type Method, type PlanId, type Value } from '../data';
 import { fmt, money, price } from '../price';
-import { get, overriddenIn, panelOf, parentValue, source, testFor, useDraft, useStore } from '../store';
+import { get, overriddenIn, parentValue, show, source, testFor, useDraft, useStore } from '../store';
+import { openField, showField } from '../focus';
 
 export const cx = (...a: (string | false | null | undefined)[]) => a.filter(Boolean).join(' ');
+
+// false for people with view-only access: everything shows, nothing changes
+export const useCanEdit = () => useStore((s) => s.canEdit);
 
 // each field's label points at its control
 const FieldId = createContext<string | undefined>(undefined);
@@ -36,6 +40,7 @@ export function useSetting(k: string) {
   const variant = useStore((s) => s.variant);
   const set = useStore((s) => s.set);
   const reset = useStore((s) => s.reset);
+  const canEdit = useCanEdit();
   const t = scope !== 'default' && scope !== 'profile' ? testFor(d, scope) : undefined;
   const v = t && variant && variant !== 'a' ? variant : null;
   const src = source(d, scope, k, v);
@@ -46,16 +51,16 @@ export function useSetting(k: string) {
     variant: v,
     variantName: v ? t!.variants.find((x) => x.id === v)?.name : undefined,
     mine: scope !== 'default' && (v ? src === 'variant' : src === 'override'),
-    // a version can't change who gets the test, or any part the test doesn't change
-    locked: !!v && (k.startsWith('rollout.') || panelOf(k) !== t!.part),
-    lockedByPart: !!v && !k.startsWith('rollout.') && panelOf(k) !== t!.part,
+    // the versions share whoever sees the pop-up, so one of them can't change that number
+    locked: !canEdit || (!!v && k.startsWith('rollout.')),
     set: (x: Value) => set(k, x),
     reset: () => reset(k),
     overrides: scope === 'default' ? overriddenIn(d, k) : [],
   };
 }
 
-function ChangedOn({ ids }: { ids: string[] }) {
+function OverriddenOn({ ids, k }: { ids: string[]; k: string }) {
+  const d = useDraft();
   const go = useStore((s) => s.go);
   const [open, setOpen] = useState(false);
   const ref = useRef<HTMLSpanElement>(null);
@@ -69,13 +74,22 @@ function ChangedOn({ ids }: { ids: string[] }) {
   return (
     <span className="f-on" ref={ref}>
       <button type="button" onClick={() => setOpen(!open)} aria-expanded={open}>
-        Different on {ids.length}
+        <i className="dot" />
+        {ids.length} {ids.length === 1 ? 'override' : 'overrides'}
       </button>
       {open && (
         <span className="f-pop">
           {ids.map((id) => (
-            <button key={id} type="button" onClick={() => go('editor', id as never)}>
-              {initiator(id)?.name}
+            <button
+              key={id}
+              type="button"
+              onClick={() => {
+                go('editor', id as never);
+                openField(k);
+              }}
+            >
+              <b>{initiator(id)?.name}</b>
+              <small>{show(get(d, id as never, k), k)}</small>
             </button>
           ))}
         </span>
@@ -84,20 +98,21 @@ function ChangedOn({ ids }: { ids: string[] }) {
   );
 }
 
-// Right of the label: nothing when it follows Default. A dot, "Changed" and Reset when it doesn't.
+// Right of the label: nothing when it follows Default. "Override" and Reset when it doesn't.
 export function Mark({ k, label }: { k: string; label?: string }) {
   const s = useSetting(k);
-  if (s.scope === 'default') return <ChangedOn ids={s.overrides} />;
-  if (s.lockedByPart) return null;
-  if (s.locked) return <span className="f-note">Same for every version</span>;
+  const canEdit = useCanEdit();
+  if (s.scope === 'default') return <OverriddenOn ids={s.overrides} k={k} />;
   if (!s.mine) return null;
   return (
     <span className={cx('f-mark', s.variant && 'is-variant')}>
       <i />
-      {s.variant ? s.variantName : 'Changed'}
-      <button type="button" onClick={s.reset} aria-label={`Reset ${label ?? ''}`.trim()}>
-        Reset
-      </button>
+      {s.variant ? 'Changed' : 'Override'}
+      {canEdit && (
+        <button type="button" onClick={s.reset} aria-label={`Reset ${label ?? ''}`.trim()}>
+          Reset
+        </button>
+      )}
     </span>
   );
 }
@@ -106,14 +121,16 @@ export function Field({ k, label, hint, children }: { k: string; label: string; 
   const s = useSetting(k);
   const id = useId();
   return (
-    <div className={cx('f', s.mine && 'is-changed', s.variant && 'in-variant', s.locked && 'is-locked')} data-key={k}>
+    <div className={cx('f', s.mine && 'is-changed', s.variant && 'in-variant')} data-key={k}>
       <div className="f-head">
         <label className="f-label" htmlFor={id}>
           {label}
         </label>
         <Mark k={k} label={label} />
       </div>
-      <FieldId.Provider value={id}>{children(s.value, s.locked ? () => {} : s.set)}</FieldId.Provider>
+      <fieldset className="ctl" disabled={s.locked} onFocusCapture={() => showField(k)}>
+        <FieldId.Provider value={id}>{children(s.value, s.set)}</FieldId.Provider>
+      </fieldset>
       {hint && <p className="f-hint">{hint}</p>}
     </div>
   );
@@ -137,6 +154,7 @@ export function Card({ title, aside, children, className }: { title?: ReactNode;
 // a plain field that isn't inherited (offer cards, test settings)
 export function Plain({ label, children, hint }: { label: string; children: ReactNode; hint?: ReactNode }) {
   const id = useId();
+  const canEdit = useCanEdit();
   return (
     <div className="f">
       <div className="f-head">
@@ -144,7 +162,9 @@ export function Plain({ label, children, hint }: { label: string; children: Reac
           {label}
         </label>
       </div>
-      <FieldId.Provider value={id}>{children}</FieldId.Provider>
+      <fieldset className="ctl" disabled={!canEdit}>
+        <FieldId.Provider value={id}>{children}</FieldId.Provider>
+      </fieldset>
       {hint && <p className="f-hint">{hint}</p>}
     </div>
   );
@@ -158,8 +178,9 @@ export function Text({ value, set, placeholder, area }: { value: Value; set: (x:
 }
 
 export function Toggle({ on, set, label, name }: { on: boolean; set: (x: boolean) => void; label?: string; name?: string }) {
+  const canEdit = useCanEdit();
   return (
-    <button type="button" role="switch" aria-checked={on} aria-label={label ? undefined : name} className={cx('tg', on && 'is-on')} onClick={() => set(!on)}>
+    <button type="button" role="switch" disabled={!canEdit} aria-checked={on} aria-label={label ? undefined : name} className={cx('tg', on && 'is-on')} onClick={() => set(!on)}>
       <span className="tg-track">
         <span className="tg-knob" />
       </span>
@@ -260,58 +281,78 @@ export function ActualCtl({ value, set, id }: { value: number | null; set: (x: n
   );
 }
 
-// Offer code + % off, checked against Recurly as you type
+// Only the code is typed. The % comes from Recurly
 export function DiscountCtl({ value, set, id, actual = null, display = 'whole' }: { value: Discount; set: (x: Discount) => void; id: PlanId; actual?: number | null; display?: Display }) {
+  const canEdit = useCanEdit();
   const [pending, setPending] = useState(false);
+  const [typed, setTyped] = useState(false);
   const code = value?.code ?? '';
   useEffect(() => {
-    if (!code) return;
+    if (!code || !typed) return;
     setPending(true);
     const t = setTimeout(() => setPending(false), 450);
     return () => clearTimeout(t);
-  }, [code]);
+  }, [code, typed]);
   if (!value)
     return (
       <div className="disc is-none">
         <span>Full price</span>
-        <button type="button" className="link" onClick={() => set({ code: '', pct: 0 })}>
-          Add a discount
-        </button>
+        {canEdit && (
+          <button type="button" className="link" onClick={() => set({ code: '', pct: 0 })}>
+            Add a discount
+          </button>
+        )}
       </div>
     );
   const c = checkCode(value, id);
   const r = RECURLY[value.code.trim()];
-  const pr = price({ id, actual, display, discount: value.pct > 0 ? value : null });
+  const ok = c?.state === 'ok';
+  const pr = price({ id, actual, display, discount: ok ? value : null });
+  const list = `codes-${id}`;
   return (
     <div className="disc">
       <div className="disc-row">
-        <input className="i is-code" value={value.code} spellCheck={false} placeholder="Offer code" aria-label="Offer code" onChange={(e) => set({ ...value, code: e.target.value.replace(/\s/g, '') })} />
-        <span className="pct">
-          <input className="i" inputMode="numeric" value={value.pct || ''} placeholder="0" aria-label="Percent off" onChange={(e) => set({ ...value, pct: Math.max(0, Math.min(100, Number(e.target.value.replace(/\D/g, '')) || 0)) })} />
-          <i>% off</i>
-        </span>
-        <button type="button" className="link is-quiet" onClick={() => set(null)}>
-          Remove
-        </button>
+        <input
+          className="i is-code"
+          value={value.code}
+          list={list}
+          spellCheck={false}
+          autoComplete="off"
+          placeholder="Offer code from Recurly"
+          aria-label="Offer code from Recurly"
+          onChange={(e) => {
+            setTyped(true);
+            set(discountFor(e.target.value.replace(/\s/g, '')));
+          }}
+        />
+        <datalist id={list}>
+          {Object.entries(RECURLY)
+            .filter(([, x]) => x.plans.includes(id))
+            .map(([k, x]) => (
+              <option key={k} value={k}>
+                {x.pct}% off
+              </option>
+            ))}
+        </datalist>
+        {canEdit && (
+          <button type="button" className="link is-quiet" onClick={() => set(null)}>
+            Remove
+          </button>
+        )}
       </div>
       {code &&
         (pending ? (
           <p className="check is-wait">Checking Recurly…</p>
-        ) : c?.state === 'ok' ? (
-          <p className="check is-ok">✓ Matches Recurly</p>
-        ) : c?.state === 'pct' ? (
-          <p className="check is-bad">
-            Recurly takes {c.pct}% off with this code.
-            <button type="button" onClick={() => set({ ...value, pct: c.pct! })}>
-              Use {c.pct}%
-            </button>
-          </p>
+        ) : ok ? (
+          <p className="check is-ok">✓ {value.pct}% off in Recurly</p>
         ) : c?.state === 'plan' ? (
-          <p className="check is-bad">This code doesn’t apply to {plan(id).name} in Recurly. It works on {r.plans.map((x) => plan(x).name).join(', ')}. Pick one of those plans or use another code.</p>
+          <p className="check is-bad">
+            This code doesn’t apply to {plan(id).name} in Recurly. It works on {r.plans.map((x) => plan(x).name).join(', ')}.
+          </p>
         ) : (
           <p className="check is-bad">There’s no code called “{value.code}” in Recurly. Check the spelling or remove the discount.</p>
         ))}
-      {value.pct > 0 && (
+      {ok && !pending && (
         <p className="f-hint">
           Shows <s>{pr.was}</s> <b>{pr.big}{pr.per}</b>
           {plan(id).cadence === 'year' && <>, {money(pr.first)} the first year</>}

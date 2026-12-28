@@ -1,10 +1,13 @@
-import { faChevronRight } from '@fortawesome/free-solid-svg-icons';
+import { useState } from 'react';
+import { faChevronDown, faChevronRight } from '@fortawesome/free-solid-svg-icons';
 import { Fa } from '../components/Icon';
 import { Crumbs, liveDiscounts } from '../components/Page';
+import { OverrideList, plural } from '../components/Overrides';
 import { PublishButton } from '../components/Publish';
 import { cx } from '../components/Setting';
-import { INITIATORS, scopeName, type Scope, PARTS } from '../data';
-import { changedKeys, get, testFor, useDraft, useStore, type Draft } from '../store';
+import { AB, INITIATORS, LAYOUT_NAMES, scopeName, type Layout, type Scope } from '../data';
+import { openField } from '../focus';
+import { changedKeys, dayTime, get, scheduledIn, testFor, useDraft, useStore, type Draft } from '../store';
 
 function Discounts({ d, scope }: { d: Draft; scope: Scope }) {
   const list = liveDiscounts(d, scope);
@@ -12,8 +15,7 @@ function Discounts({ d, scope }: { d: Draft; scope: Scope }) {
   return (
     <span className="ov-discs">
       {list.map((x) => (
-        <span key={x.code + x.pct} className={cx('ov-disc', x.changed && 'is-changed', x.bad && 'is-bad')} title={x.plans.join(', ')}>
-          {x.changed && <i />}
+        <span key={x.code + x.pct} className={cx('ov-disc', x.bad && 'is-bad')} title={x.plans.join(', ')}>
           {x.code} · {x.pct}%
         </span>
       ))}
@@ -21,42 +23,73 @@ function Discounts({ d, scope }: { d: Draft; scope: Scope }) {
   );
 }
 
+function opensAs(d: Draft, scope: Scope) {
+  const l = get(d, scope, 'paywall.layout') as Layout;
+  const n = Number(get(d, scope, 'rollout.traffic'));
+  return l === 'modal' && n < 100 ? `${LAYOUT_NAMES.modal} for ${n}%` : LAYOUT_NAMES[l];
+}
+
 function Row({ scope }: { scope: Scope }) {
   const d = useDraft();
   const go = useStore((s) => s.go);
+  const resetIn = useStore((s) => s.resetIn);
+  const soon = scheduledIn(useStore((s) => s.scheduled), scope)[0];
+  const [open, setOpen] = useState(false);
   const profile = scope === 'profile';
-  const native = !!get(d, scope, 'rollout.native');
-  const traffic = Number(get(d, scope, 'rollout.traffic'));
-  const off = !profile && (!native || traffic === 0);
-  const n = changedKeys(d, scope).length;
-  const t = !profile ? testFor(d, scope) : undefined;
+  const keys = changedKeys(d, scope);
+  const t = AB && !profile ? testFor(d, scope) : undefined;
   return (
-    <a
-      className={cx('ov-row', off && 'is-off')}
-      href={`#/lifecycle-management/paywall/${scope}`}
-      onClick={(e) => {
-        // a plain click stays in the page; cmd-click opens a new tab
-        if (e.metaKey || e.ctrlKey || e.shiftKey || e.button !== 0) return;
-        e.preventDefault();
-        go('editor', scope);
-      }}
-    >
-      <span className="ov-name">
-        <b>{scopeName(scope)}</b>
-        <small>{profile ? 'Plans on Manage Membership' : n ? `${n} ${n === 1 ? 'change' : 'changes'} from Default` : 'Same as Default'}</small>
-      </span>
-      <Discounts d={d} scope={scope} />
-      <span className="ov-checkout">{profile ? '' : off ? 'Off' : traffic < 100 ? `On for ${traffic}%` : 'On'}</span>
-      <span className="ov-test">{t && <em className={cx('pill', t.status === 'live' && 'is-live')}>{`${PARTS[t.part].name} test ${t.status === 'live' ? 'live' : 'draft'}`}</em>}</span>
-      <Fa icon={faChevronRight} size={12} className="ov-chev" />
-    </a>
+    <div className={cx('ov-item', open && keys.length > 0 && 'is-open')}>
+      <div className="ov-row">
+        <span className="ov-name">
+          <a
+            href={`#/lifecycle-management/paywall/${scope}`}
+            onClick={(e) => {
+              // a plain click stays in the page; cmd-click opens a new tab
+              if (e.metaKey || e.ctrlKey || e.shiftKey || e.button !== 0) return;
+              e.preventDefault();
+              go('editor', scope);
+            }}
+          >
+            {scopeName(scope)}
+          </a>
+          {profile && <small>Plans on Manage Membership</small>}
+          {soon && <small>{soon.running ? `Scheduled values end ${dayTime(soon.until!)}` : `New values go live ${dayTime(soon.at)}`}</small>}
+          {t && <em className={cx('pill', t.status === 'live' && 'is-live')}>{`Test ${t.status === 'live' ? 'live' : 'draft'}`}</em>}
+        </span>
+        <span>{profile ? '' : opensAs(d, scope)}</span>
+        <Discounts d={d} scope={scope} />
+        <span>
+          {keys.length ? (
+            <button type="button" className="ovr-btn" aria-expanded={open} onClick={() => setOpen(!open)}>
+              <i className="dot" />
+              {plural(keys.length, 'override')}
+              <Fa icon={faChevronDown} size={9} />
+            </button>
+          ) : (
+            <span className="ov-muted">Same as Default</span>
+          )}
+        </span>
+        <Fa icon={faChevronRight} size={12} className="ov-chev" />
+      </div>
+      {open && keys.length > 0 && (
+        <OverrideList
+          scope={scope}
+          keys={keys}
+          onPick={(k) => {
+            go('editor', scope);
+            openField(k);
+          }}
+          onReset={(k) => resetIn(scope, [k])}
+        />
+      )}
+    </div>
   );
 }
 
 export function Overview() {
   const d = useDraft();
   const go = useStore((s) => s.go);
-  const def = liveDiscounts(d, 'default');
   return (
     <div className="pg">
       <Crumbs />
@@ -68,29 +101,23 @@ export function Overview() {
         <PublishButton />
       </header>
 
-      <button type="button" className="ov-default" onClick={() => go('editor', 'default')}>
+      <button type="button" className="ov-default ov-row" onClick={() => go('editor', 'default')}>
         <span className="ov-name">
           <b>Default settings</b>
           <small>Every entry point starts from these</small>
         </span>
-        <span className="ov-discs">
-          {def.map((x) => (
-            <span key={x.code} className="ov-disc">
-              {x.code} · {x.pct}% <small>on {x.plans.join(' and ')}</small>
-            </span>
-          ))}
-        </span>
+        <span>{opensAs(d, 'default')}</span>
+        <Discounts d={d} scope="default" />
+        <span />
         <Fa icon={faChevronRight} size={12} className="ov-chev" />
       </button>
 
       <div className="ov-list">
         <div className="ov-row is-head">
           <span>Entry point</span>
+          <span>Opens as</span>
           <span>Discount</span>
-          <span>Pay on the page</span>
-          <span className="ov-legend">
-            <i /> Changed from Default
-          </span>
+          <span>Overrides</span>
         </div>
         {INITIATORS.map((i) => (
           <Row key={i.id} scope={i.id} />

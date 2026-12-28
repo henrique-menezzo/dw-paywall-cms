@@ -1,27 +1,29 @@
 import { create } from 'zustand';
 import {
+  AB,
   DEFAULTS,
+  LAYOUT_NAMES,
   INITIATORS,
   ME,
   PUBLISHED_AT,
   SEED_OFFERS,
   SEED_OVERRIDES,
   SEED_TESTS,
+  SEED_TEST_OVERRIDES,
   checkCode,
   fieldLabel,
   fieldSection,
   initiator,
   plan,
-  profileAllows,
   scopeName,
   type Discount,
   type InitiatorId,
+  type Layout,
   type OfferCard,
   type PlanId,
   type Scope,
   type Section,
   type Test,
-  type TestPart,
   type Value,
   type Values,
 } from './data';
@@ -32,7 +34,8 @@ export type Tab = 'entry' | 'discounts' | 'tests';
 export type Panel = 'offer' | 'paywall' | 'plans' | 'checkout' | 'upgrade';
 export const defaultPanel = (s: Scope): Panel => (s === 'manageMembershipOffer' ? 'offer' : s === 'profile' ? 'plans' : 'paywall');
 export const panelsFor = (s: Scope): Panel[] => (s === 'profile' ? ['plans'] : s === 'manageMembershipOffer' ? ['offer', 'paywall', 'upgrade'] : ['paywall', 'checkout', 'upgrade']);
-export type Viewer = 'new' | 'member';
+// saved = signed in, no paid plan, with a card on file
+export type Viewer = 'new' | 'saved' | 'member';
 export type Device = 'mobile' | 'desktop';
 export type Theme = 'light' | 'dark';
 export type Pv = { viewer: Viewer; cur: PlanId; device: Device; theme: Theme; step: number; full: boolean; compare: boolean };
@@ -42,31 +45,38 @@ export const same = (a: unknown, b: unknown) => JSON.stringify(a ?? null) === JS
 
 const seedDraft = (): Draft => ({
   defaults: clone(DEFAULTS),
-  overrides: Object.fromEntries([...INITIATORS.map((i) => i.id), 'profile'].map((s) => [s, clone(SEED_OVERRIDES[s as Scope] ?? {})])),
-  tests: clone(SEED_TESTS),
+  overrides: Object.fromEntries([...INITIATORS.map((i) => i.id), 'profile'].map((s) => [s, clone({ ...SEED_OVERRIDES[s as Scope], ...(AB ? SEED_TEST_OVERRIDES[s as Scope] : {}) })])),
+  tests: AB ? clone(SEED_TESTS) : [],
   offers: clone(SEED_OFFERS),
 });
 
-// which tab a setting lives on. Close links show on the paywall, so they're edited there.
-export const panelOf = (k: string): Panel | null =>
-  k.startsWith('rollout.') ? null : k.startsWith('plan') ? 'paywall' : k.startsWith('paywall.') || k === 'checkout.dismiss' || k === 'checkout.freeMember' ? 'paywall' : k.startsWith('checkout.') ? 'checkout' : 'upgrade';
+// The link that skips the offer: members see it on the drawer, everyone else after they subscribe.
+// The pop-up and the article drawer only have the X, so there it's edited with the offer.
+export const skipOnPaywall = (d: Draft, scope: Scope, v: string | null = null) => scope !== 'article' && get(d, scope, 'paywall.layout', v) === 'drawer';
+// the tab a setting lives on. null = the settings card on top. Close links show on the paywall, so they're edited there.
+export function panelFor(d: Draft, scope: Scope, k: string, v: string | null = null): Panel | null {
+  if (k === 'paywall.layout' || k.startsWith('rollout.')) return null;
+  if (scope === 'profile') return 'plans';
+  if (k === 'checkout.dismiss') return skipOnPaywall(d, scope, v) ? 'paywall' : 'upgrade';
+  if (k.startsWith('plan') || k.startsWith('paywall.') || k === 'checkout.freeMember') return 'paywall';
+  return k.startsWith('checkout.') ? 'checkout' : 'upgrade';
+}
 // the screen in the preview that goes with each tab
 export const stepForPanel = (p: Panel, viewer: Viewer) =>
-  p === 'offer' ? 'Offer card' : p === 'plans' ? 'Profile' : p === 'paywall' ? 'Paywall' : p === 'checkout' ? 'Checkout' : viewer === 'new' ? 'Success' : 'Confirm';
-// the parts of the flow a test on this entry point can change
-export const partsFor = (s: Scope): TestPart[] => panelsFor(s).filter((p): p is TestPart => p === 'paywall' || p === 'checkout' || p === 'upgrade');
+  p === 'offer' ? 'Offer card' : p === 'plans' ? 'Profile' : p === 'paywall' ? 'Paywall' : p === 'checkout' ? 'Checkout' : viewer === 'member' ? 'Confirm' : 'Success';
 
 // ---------- reading a value ----------
 export const testFor = (d: Draft, scope: Scope) => d.tests.find((t) => t.scope === scope && t.status !== 'ended');
-// a version only counts in the part its test changes
-const variantValues = (d: Draft, scope: Scope, v: string | null): Values | undefined => {
-  if (!v) return undefined;
-  const t = testFor(d, scope);
-  const vals = t?.variants.find((x) => x.id === v)?.values;
-  if (!t || !vals) return vals;
-  return Object.fromEntries(Object.entries(vals).filter(([k]) => panelOf(k) === t.part));
-};
+const variantValues = (d: Draft, scope: Scope, v: string | null): Values | undefined => (v ? testFor(d, scope)?.variants.find((x) => x.id === v)?.values : undefined);
 export const versionChanges = (d: Draft, scope: Scope, v: string) => Object.keys(variantValues(d, scope, v) ?? {}).length;
+// the parts of the flow a version changes, in order: Paywall, Checkout, Upgrade
+export function versionParts(d: Draft, scope: Scope, v: string): string[] {
+  const hit = new Set(Object.keys(variantValues(d, scope, v) ?? {}).map((k) => panelFor(d, scope, k, v) ?? 'paywall'));
+  return (['paywall', 'checkout', 'upgrade'] as Panel[]).filter((p) => hit.has(p)).map((p) => cap(p));
+}
+// how much of everyone the test reaches: with the pop-up, only the people it's shown to
+export const testReach = (d: Draft, scope: Scope) => (get(d, scope, 'paywall.layout') === 'modal' ? Number(get(d, scope, 'rollout.traffic')) : 100);
+export const ofEveryone = (split: number, reach: number) => Math.round(split * reach) / 100;
 
 export function get(d: Draft, scope: Scope, key: string, v: string | null = null): Value {
   const vv = variantValues(d, scope, v);
@@ -89,22 +99,97 @@ export function parentValue(d: Draft, scope: Scope, key: string, v: string | nul
 export const getStr = (d: Draft, s: Scope, k: string, v: string | null = null) => (get(d, s, k, v) as string) ?? '';
 export const getPlans = (d: Draft, s: Scope, v: string | null = null) => (get(d, s, 'plans.list', v) as PlanId[]) ?? [];
 
+const ORDER = Object.keys(DEFAULTS);
 // keys changed at this level
 export function changedKeys(d: Draft, scope: Scope, v: string | null = null): string[] {
   const vv = variantValues(d, scope, v);
-  if (vv) return Object.keys(vv);
-  if (scope === 'default') return [];
-  return Object.keys(d.overrides[scope] ?? {});
+  const keys = vv ? Object.keys(vv) : scope === 'default' ? [] : Object.keys(d.overrides[scope] ?? {});
+  // in the order of the flow, so the list reads like the screen
+  return keys.sort((a, b) => ORDER.indexOf(a) - ORDER.indexOf(b));
 }
 // entry points that change this default key
 export const overriddenIn = (d: Draft, key: string) => INITIATORS.filter((i) => key in (d.overrides[i.id] ?? {})).map((i) => i.id);
+
+// ---------- scheduled changes ----------
+// A schedule keeps only what it changes, with the value before and after, so it can go live on a date and come back on another.
+type Patch = Record<string, { from: unknown; to: unknown }>;
+export type Scheduled = { id: string; at: number; until: number | null; by: string; list: Change[]; patch: Patch; running: boolean };
+export type When = { later: boolean; at: string; until: string };
+type Undo = Draft & { scheduled?: Scheduled[] };
+
+function flat(d: Draft): Record<string, unknown> {
+  const out: Record<string, unknown> = {};
+  for (const k in d.defaults) out[`default|${k}`] = d.defaults[k];
+  for (const sc in d.overrides) for (const k in d.overrides[sc]) out[`${sc}|${k}`] = d.overrides[sc][k];
+  for (const t of d.tests) out[`test:${t.id}`] = t;
+  for (const o of d.offers) out[`offer:${o.id}`] = o;
+  return out;
+}
+function patchBetween(before: Draft, after: Draft): Patch {
+  const a = flat(before);
+  const b = flat(after);
+  const out: Patch = {};
+  for (const k of new Set([...Object.keys(a), ...Object.keys(b)])) if (!same(a[k], b[k])) out[k] = { from: a[k], to: b[k] };
+  return clone(out);
+}
+// only: leave a path alone when it no longer has this side's value (someone edited it since)
+function applyPatch(d: Draft, patch: Patch, side: 'from' | 'to', only?: 'from' | 'to'): Draft {
+  const next = clone(d);
+  const now = flat(d);
+  const put = <T extends { id: string }>(list: T[], id: string, x: T | undefined) => {
+    const i = list.findIndex((y) => y.id === id);
+    if (x === undefined) return list.filter((y) => y.id !== id);
+    return i < 0 ? [...list, x] : list.map((y) => (y.id === id ? x : y));
+  };
+  for (const [path, c] of Object.entries(patch)) {
+    if (only && !same(now[path], c[only])) continue;
+    const val = clone(c[side] ?? null);
+    const gone = c[side] === undefined;
+    if (path.startsWith('test:')) next.tests = put(next.tests, path.slice(5), gone ? undefined : (val as Test));
+    else if (path.startsWith('offer:')) next.offers = put(next.offers, path.slice(6), gone ? undefined : (val as OfferCard));
+    else {
+      const [sc, k] = path.split('|');
+      const at = sc === 'default' ? next.defaults : (next.overrides[sc] ??= {});
+      if (gone) delete at[k];
+      else at[k] = val as Value;
+    }
+  }
+  return next;
+}
+const pad = (n: number) => String(n).padStart(2, '0');
+// what a date and time field takes
+export const toField = (t: number) => {
+  const d = new Date(t);
+  return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}T${pad(d.getHours())}:${pad(d.getMinutes())}`;
+};
+export const dayTime = (t: number) => {
+  const d = new Date(t);
+  const year = d.getFullYear() === new Date().getFullYear() ? undefined : ('numeric' as const);
+  return `${d.toLocaleDateString('en-US', { month: 'short', day: 'numeric', year })} at ${d.toLocaleTimeString('en-US', { hour: 'numeric', minute: '2-digit' })}`;
+};
+const morning = (days: number) => {
+  const d = new Date();
+  d.setDate(d.getDate() + days);
+  d.setHours(9, 0, 0, 0);
+  return toField(d.getTime());
+};
+export const defaultWhen = (): When => ({ later: false, at: morning(1), until: '' });
+export function whenError(w: When): string | null {
+  if (!w.later) return null;
+  const at = Date.parse(w.at);
+  if (!at) return 'Pick the day it starts.';
+  if (at <= Date.now()) return 'Pick a start that’s still ahead.';
+  if (w.until && !(Date.parse(w.until) > at)) return 'The end has to come after the start.';
+  return null;
+}
+export const scheduledIn = (list: Scheduled[], scope: Scope) => list.filter((x) => Object.keys(x.patch).some((k) => k.startsWith(`${scope}|`)));
 
 // ---------- store ----------
 type State = Draft & {
   published: Draft;
   publishedAt: string;
   publishedBy: string;
-  history: { at: string; by: string; count: number }[];
+  history: { at: string; by: string; count: number; note?: string }[];
   route: Route;
   scope: Scope;
   tab: Tab;
@@ -116,8 +201,11 @@ type State = Draft & {
   publishOpen: boolean;
   testOpen: boolean;
   toast: string | null;
-  undo: Draft | null;
+  undo: Undo | null;
   codeFilter: string;
+  canEdit: boolean; // false = view only
+  scheduled: Scheduled[];
+  when: When;
 
   go: (route: Route, scope?: Scope) => void;
   setTab: (t: Tab) => void;
@@ -134,7 +222,8 @@ type State = Draft & {
   editOffer: (id: string, patch: Partial<OfferCard>) => void;
   addOffer: () => void;
   removeOffer: (id: string) => void;
-  createTest: (scope: InitiatorId, part: TestPart) => void;
+  resetIn: (scope: Scope, keys: string[]) => void;
+  createTest: (scope: InitiatorId) => void;
   editTest: (id: string, patch: Partial<Test>) => void;
   addVariant: () => void;
   removeVariant: (vid: string) => void;
@@ -146,6 +235,12 @@ type State = Draft & {
   setTestOpen: (on: boolean) => void;
   publish: () => void;
   discard: () => void;
+  setCanEdit: (on: boolean) => void;
+  setWhen: (w: Partial<When>) => void;
+  schedule: () => void;
+  editSchedule: (id: string) => void;
+  cancelSchedule: (id: string) => void;
+  runSchedule: () => void;
   say: (t: string | null) => void;
   undoLast: () => void;
   setCodeFilter: (c: string) => void;
@@ -170,6 +265,7 @@ export const useStore = create<State>((set, getS) => {
   // write into the right level for the scope (and variant) on screen
   const write = (key: string, value: Value | undefined) =>
     set((s) => {
+      if (!s.canEdit) return {};
       const { scope, variant } = s;
       const d = draftOf(s);
       const t = variant ? testFor(d, scope) : undefined;
@@ -199,6 +295,7 @@ export const useStore = create<State>((set, getS) => {
 
   const editCurrentTest = (fn: (t: Test) => Test) =>
     set((s) => {
+      if (!s.canEdit) return {};
       const t = testFor(draftOf(s), s.scope);
       if (!t) return {};
       return { tests: s.tests.map((x) => (x.id === t.id ? fn(x) : x)) };
@@ -235,6 +332,9 @@ export const useStore = create<State>((set, getS) => {
     toast: null,
     undo: null,
     codeFilter: params.get('code') ?? '',
+    canEdit: params.get('access') !== 'view',
+    scheduled: [],
+    when: defaultWhen(),
 
     go: (route, scope = 'default') => {
       location.hash = route === 'hub' ? '/lifecycle-management' : route === 'overview' ? '/lifecycle-management/paywall' : `/lifecycle-management/paywall/${scope}`;
@@ -274,9 +374,17 @@ export const useStore = create<State>((set, getS) => {
       const keys = changedKeys(draftOf(s), s.scope, s.variant);
       const undo = clone(draftOf(s));
       keys.forEach((k) => write(k, undefined));
-      set({ undo, toast: `${keys.length} ${keys.length === 1 ? 'change' : 'changes'} reset.` });
+      const word = s.variant ? 'change' : 'override';
+      set({ undo, toast: `${keys.length} ${keys.length === 1 ? word : `${word}s`} reset.` });
     },
-    editOffer: (id, patch) => set((s) => ({ offers: s.offers.map((o) => (o.id === id ? { ...o, ...patch } : o)) })),
+    resetIn: (scope, keys) =>
+      set((s) => {
+        if (!s.canEdit) return {};
+        const o = { ...(s.overrides[scope] ?? {}) };
+        keys.forEach((k) => delete o[k]);
+        return { overrides: { ...s.overrides, [scope]: o }, undo: clone(draftOf(s)), toast: keys.length === 1 ? `${fieldLabel(keys[0])} on ${scopeName(scope)} is back to Default.` : `${keys.length} overrides reset.` };
+      }),
+    editOffer: (id, patch) => set((s) => (!s.canEdit ? {} : { offers: s.offers.map((o) => (o.id === id ? { ...o, ...patch } : o)) })),
     addOffer: () =>
       set((s) => {
         const id = 'mm' + Date.now().toString(36);
@@ -302,12 +410,11 @@ export const useStore = create<State>((set, getS) => {
       }),
     removeOffer: (id) => set((s) => ({ undo: clone(draftOf(s)), toast: 'Card deleted.', offers: s.offers.filter((o) => o.id !== id) })),
 
-    createTest: (scope, part) =>
+    createTest: (scope) =>
       set((s) => ({
         scope,
         route: 'editor',
         variant: 'b',
-        panel: part,
         testOpen: true,
         tests: [
           ...s.tests.filter((t) => !(t.scope === scope && t.status === 'ended')),
@@ -315,7 +422,6 @@ export const useStore = create<State>((set, getS) => {
             id: 't' + Date.now().toString(36),
             scope,
             name: 'New test',
-            part,
             status: 'draft',
             variants: [
               { id: 'a', name: 'Original', split: 50, values: {} },
@@ -373,6 +479,7 @@ export const useStore = create<State>((set, getS) => {
     setTestOpen: (testOpen) => set({ testOpen }),
     publish: () =>
       set((s) => {
+        if (!s.canEdit) return {};
         const count = changes(s).length;
         const at = nowStamp();
         const tests = s.tests.map((t) => (t.status === 'live' && !t.started ? { ...t, started: today() } : t));
@@ -384,15 +491,74 @@ export const useStore = create<State>((set, getS) => {
           publishedBy: ME,
           history: [{ at, by: ME, count }, ...s.history],
           publishOpen: false,
+          when: defaultWhen(),
           toast: `Published ${count} ${count === 1 ? 'change' : 'changes'}. Live on the web in about a minute.`,
         };
       }),
     discard: () => set((s) => ({ ...clone(s.published), undo: clone(draftOf(s)), publishOpen: false, variant: null, toast: 'Changes discarded.' })),
+    setCanEdit: (canEdit) => set({ canEdit, testOpen: false }),
+    setWhen: (w) => set((s) => ({ when: { ...s.when, ...w } })),
+    schedule: () =>
+      set((s) => {
+        if (!s.canEdit || whenError(s.when)) return {};
+        const list = changes(s);
+        const at = Date.parse(s.when.at);
+        const until = s.when.until ? Date.parse(s.when.until) : null;
+        const item: Scheduled = { id: 's' + Date.now().toString(36), at, until, by: ME, list, patch: patchBetween(s.published, draftOf(s)), running: false };
+        return {
+          // what's on screen goes back to what's live; the schedule holds the changes
+          ...clone(s.published),
+          scheduled: [...s.scheduled, item].sort((a, b) => a.at - b.at),
+          when: defaultWhen(),
+          variant: null,
+          publishOpen: false,
+          undo: { ...clone(draftOf(s)), scheduled: s.scheduled },
+          toast: `${list.length} ${list.length === 1 ? 'change goes' : 'changes go'} live ${dayTime(at)}.`,
+        };
+      }),
+    // the changes come back as unpublished, with the same dates
+    editSchedule: (id) =>
+      set((s) => {
+        const x = s.scheduled.find((y) => y.id === id);
+        if (!x || !s.canEdit) return {};
+        return { ...applyPatch(draftOf(s), x.patch, 'to'), scheduled: s.scheduled.filter((y) => y.id !== id), when: { later: true, at: toField(x.at), until: x.until ? toField(x.until) : '' } };
+      }),
+    cancelSchedule: (id) =>
+      set((s) => {
+        const x = s.scheduled.find((y) => y.id === id);
+        if (!x || !s.canEdit) return {};
+        const scheduled = s.scheduled.filter((y) => y.id !== id);
+        if (!x.running) return { scheduled, undo: { ...clone(draftOf(s)), scheduled: s.scheduled }, toast: 'Schedule canceled.' };
+        // already live: ending it now brings the earlier values back
+        return { ...applyPatch(draftOf(s), x.patch, 'from', 'to'), published: applyPatch(s.published, x.patch, 'from', 'to'), scheduled, history: [{ at: nowStamp(), by: ME, count: 0, note: 'ended a schedule early' }, ...s.history], undo: null, toast: 'Ended. The earlier values are back.' };
+      }),
+    runSchedule: () =>
+      set((s) => {
+        const now = Date.now();
+        const due = s.scheduled.filter((x) => (!x.running && x.at <= now) || (x.running && x.until && x.until <= now));
+        if (!due.length) return {};
+        let draft = draftOf(s);
+        let published = s.published;
+        let scheduled = s.scheduled;
+        let history = s.history;
+        for (const x of due) {
+          const side = x.running ? 'from' : 'to';
+          const was = x.running ? 'to' : 'from';
+          published = applyPatch(published, x.patch, side, was);
+          draft = applyPatch(draft, x.patch, side, was);
+          scheduled = x.running || !x.until ? scheduled.filter((y) => y.id !== x.id) : scheduled.map((y) => (y.id === x.id ? { ...y, running: true } : y));
+          history = [{ at: nowStamp(), by: x.by, count: x.list.length, note: x.running ? 'schedule ended, earlier values are back' : 'scheduled' }, ...history];
+        }
+        return { ...draft, published, scheduled, history, publishedAt: nowStamp(), undo: null, toast: due[0].running ? 'A schedule ended. The earlier values are back.' : 'Scheduled changes are live.' };
+      }),
     say: (toast) => set({ toast, undo: null }),
     undoLast: () => set((s) => (s.undo ? { ...clone(s.undo), undo: null, toast: null } : {})),
     setCodeFilter: (codeFilter) => set({ codeFilter }),
   };
 });
+
+// a schedule starts and ends on its own while the page is open
+setInterval(() => useStore.getState().runSchedule(), 5000);
 
 window.addEventListener('hashchange', () => {
   const h = fromHash();
@@ -420,6 +586,7 @@ useStore.subscribe((s) => {
     if (s.testOpen) q.set('test', '1');
   }
   if (s.publishOpen) q.set('publish', '1');
+  if (!s.canEdit) q.set('access', 'view');
   const next = (q.toString() ? '?' + q : '') + location.hash;
   if (next !== location.search + location.hash) history.replaceState(null, '', location.pathname + next);
 });
@@ -432,29 +599,35 @@ export const useDraft = (): Draft => {
   return { defaults, overrides, tests, offers };
 };
 
+// the draft without a component around it
+export const currentDraft = (): Draft => draftOf(useStore.getState());
+
 // ---------- publishing ----------
 export type Change = { scope: Scope | 'tests' | 'offers'; where: string; label: string; before: string; after: string };
 
-export function show(v: Value | undefined): string {
-  if (v === undefined) return '—';
+export function show(v: Value | undefined, key?: string): string {
+  if (key === 'rollout.traffic') return `${v}%`;
+  if (key?.endsWith('.discount') && v === null) return 'Full price';
+  if (key === 'plans.preselect' && v === '') return 'The first plan';
+  if (v === undefined) return 'Not set';
   if (v === null) return 'None';
   if (typeof v === 'boolean') return v ? 'On' : 'Off';
   if (typeof v === 'number') return String(v);
   if (typeof v === 'string') {
     if (v === '') return 'Empty';
-    const named: Record<string, string> = { whole: 'Whole dollars', charm: 'Charm (.99)', decimal: 'With cents (.00)' };
+    const named: Record<string, string> = { ...LAYOUT_NAMES, whole: 'Whole dollars', charm: 'Charm (.99)', decimal: 'With cents (.00)' };
     return named[v] ?? (PLAN_IDS.includes(v) ? plan(v as PlanId).name : v);
   }
   if (Array.isArray(v)) return v.map((x) => (['card', 'apple', 'google'].includes(x) ? { card: 'Card', apple: 'Apple Pay', google: 'Google Pay' }[x as 'card'] : plan(x as PlanId)?.name ?? x)).join(', ') || 'None';
-  if ('style' in v) return v.style === 'none' ? 'No badge' : `${v.text} (${v.style})`;
-  if ('code' in v) return `${v.code} · ${v.pct}% off`;
+  if ('style' in v) return v.style === 'none' ? 'No badge' : `${v.text} (${{ default: 'grey', red: 'red', inverse: 'black' }[v.style]})`;
+  if ('code' in v) return v.code ? `${v.code} · ${v.pct}% off` : 'No code';
   return JSON.stringify(v);
 }
 
 export function changes(s: Draft & { published: Draft }): Change[] {
   const out: Change[] = [];
   const p = s.published;
-  for (const k of Object.keys(s.defaults)) if (!same(s.defaults[k], p.defaults[k])) out.push({ scope: 'default', where: 'Default', label: fieldLabel(k), before: show(p.defaults[k]), after: show(s.defaults[k]) });
+  for (const k of Object.keys(s.defaults)) if (!same(s.defaults[k], p.defaults[k])) out.push({ scope: 'default', where: 'Default', label: fieldLabel(k), before: show(p.defaults[k], k), after: show(s.defaults[k], k) });
   for (const sc of Object.keys(s.overrides)) {
     const a = s.overrides[sc] ?? {};
     const b = p.overrides[sc] ?? {};
@@ -464,8 +637,8 @@ export function changes(s: Draft & { published: Draft }): Change[] {
         scope: sc as Scope,
         where: scopeName(sc as Scope),
         label: fieldLabel(k),
-        before: k in b ? show(b[k]) : `Default (${show(p.defaults[k])})`,
-        after: k in a ? show(a[k]) : `Default (${show(s.defaults[k])})`,
+        before: k in b ? show(b[k], k) : `${show(p.defaults[k], k)} (Default)`,
+        after: k in a ? show(a[k], k) : `${show(s.defaults[k], k)} (Default)`,
       });
     }
   }
@@ -475,7 +648,7 @@ export function changes(s: Draft & { published: Draft }): Change[] {
     if (!old) out.push({ scope: 'tests', where, label: t.name, before: 'No test', after: t.status === 'live' ? 'Starts' : 'Draft' });
     else if (!same(old, t)) {
       if (old.status !== t.status) out.push({ scope: 'tests', where, label: t.name, before: cap(old.status), after: t.status === 'ended' ? 'Ends' : t.status === 'live' ? 'Starts' : 'Draft' });
-      if (!same(old.variants, t.variants)) out.push({ scope: 'tests', where, label: 'Variants and split', before: old.variants.map((v) => `${v.name} ${v.split}%`).join(' · '), after: t.variants.map((v) => `${v.name} ${v.split}%`).join(' · ') });
+      if (!same(old.variants, t.variants)) out.push({ scope: 'tests', where, label: 'Versions and split', before: old.variants.map((v) => `${v.name} ${v.split}%`).join(' · '), after: t.variants.map((v) => `${v.name} ${v.split}%`).join(' · ') });
     }
   }
   for (const t of p.tests) if (!s.tests.find((x) => x.id === t.id)) out.push({ scope: 'tests', where: `${scopeName(t.scope)} test`, label: t.name, before: cap(t.status), after: 'Deleted' });
@@ -504,14 +677,14 @@ export function issues(d: Draft): Issue[] {
       for (const id of list) {
         const disc = get(d, sc, `plan.${id}.discount`, v) as Discount;
         const c = checkCode(disc, id);
-        if (!c || c.state === 'ok') continue;
+        if (!disc || c?.state === 'ok') continue;
         const name = getStr(d, sc, `plan.${id}.title`, v);
         const text =
-          c.state === 'missing'
-            ? `“${disc!.code}” isn’t a code in Recurly (${name}).`
-            : c.state === 'plan'
-              ? `“${disc!.code}” doesn’t apply to ${plan(id).name} in Recurly.`
-              : `“${disc!.code}” takes ${c.pct}% off in Recurly, not ${disc!.pct}% (${name}).`;
+          !c
+            ? `${name} has a discount with no code.`
+            : c.state === 'missing'
+              ? `“${disc.code}” isn’t a code in Recurly (${name}).`
+              : `“${disc.code}” doesn’t apply to ${plan(id).name} in Recurly.`;
         // a default discount problem is reported once, on Default
         if (sc !== 'default' && !v && !(`plan.${id}.discount` in (d.overrides[sc] ?? {}))) continue;
         if (v && !(`plan.${id}.discount` in (t!.variants.find((x) => x.id === v)!.values))) continue;
