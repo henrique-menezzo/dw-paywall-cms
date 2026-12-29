@@ -11,12 +11,13 @@ export function useChanges() {
   return changes({ ...d, published });
 }
 
-// next to the title on every page: the history, and the changes waiting to go live
+// next to the title on every page: the changes waiting to go live, and the history of the place you're in
 export function PublishButton() {
   const n = useChanges().length;
   const d = useDraft();
   const open = useStore((s) => s.setPublishOpen);
   const openHistory = useStore((s) => s.openHistory);
+  const inside = useStore((s) => s.route === 'editor');
   const canEdit = useCanEdit();
   const soon = useStore((s) => s.scheduled).length;
   const errs = issues(d).filter((i) => i.level === 'error').length;
@@ -37,9 +38,11 @@ export function PublishButton() {
           {soon} scheduled
         </button>
       )}
-      <button type="button" className="pub" data-help="history" onClick={() => openHistory()}>
-        <Fa icon={faClockRotateLeft} size={13} /> History
-      </button>
+      {inside && (
+        <button type="button" className="pub" data-help="history" onClick={() => openHistory()}>
+          <Fa icon={faClockRotateLeft} size={13} /> History
+        </button>
+      )}
       {canEdit && n > 0 && (
         <button type="button" className="btn is-dark" onClick={() => open(true)}>
           Publish {plural(n, 'change')}

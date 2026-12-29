@@ -1,6 +1,7 @@
 import { HOME, INITIATORS, plan, scopeName, type PlanId, type Scope } from '../data';
-import { openTab } from '../focus';
-import { panelsFor, useStore, type Panel } from '../store';
+import { openTab, tabNow } from '../focus';
+import { changedKeys, panelsFor, useStore, type Panel } from '../store';
+import type { Where } from './guides';
 import { parse } from './router';
 
 /**
@@ -24,17 +25,38 @@ export function placeNow(): string {
   const s = useStore.getState();
   if (s.route !== 'editor') return LIST;
   const q = new URLSearchParams();
-  if (panelsFor(s.scope).length > 1) q.set('tab', s.panel);
+  if (panelsFor(s.scope).length > 1) q.set('tab', tabNow());
   if (s.openPlan) q.set('plan', s.openPlan);
   if (s.variant) q.set('v', s.variant);
   return `${LIST}/${s.scope}${q.size ? '?' + q : ''}`;
+}
+
+/**
+ * The blue box with the overrides is only there once something was changed. The step goes to the initiator that has it,
+ * the one on screen first. When nothing was changed yet, it points at the title, the first thing to try.
+ */
+export function whereNow(w: Where): Where {
+  if (w.target !== 'overrides' && w.target !== 'apply') return w;
+  const s = useStore.getState();
+  const has = (id: Scope) => changedKeys(s, id).length > 0;
+  const here = s.route === 'editor' && INITIATORS.some((i) => i.id === s.scope) ? s.scope : null;
+  const at = here && has(here) ? here : INITIATORS.find((i) => has(i.id))?.id;
+  if (at) return { to: `${LIST}/${at}`, target: w.target };
+  return { to: `${LIST}/${here && here !== 'manageMembershipOffer' ? here : 'movie'}?tab=paywall`, target: 'paywall.title' };
+}
+
+/** Some things only show up after another one is filled in. Until then, the step points at that one. */
+export function insteadOf(target: string): string | undefined {
+  if (target === 'save-plan') return `plan.${useStore.getState().openPlan}.title`;
+  if (target.endsWith('.discountBadge')) return target.replace('Badge', '');
+  return undefined;
 }
 
 export function isHere(to: string): boolean {
   const s = useStore.getState();
   const p = read(to);
   if (!p.scope) return s.route === 'overview';
-  return s.route === 'editor' && s.scope === p.scope && (!p.tab || (p.tab === s.panel && p.plan === s.openPlan)) && (!p.v || p.v === s.variant);
+  return s.route === 'editor' && s.scope === p.scope && (!p.tab || (p.tab === tabNow() && p.plan === s.openPlan)) && (!p.v || p.v === s.variant);
 }
 
 export function openPlace(to: string) {

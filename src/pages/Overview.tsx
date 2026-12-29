@@ -67,7 +67,7 @@ function Row({ scope }: { scope: Scope }) {
               <Fa icon={faChevronDown} size={9} />
             </button>
           ) : (
-            <span className="ov-muted">Same as Default</span>
+            <span className="ov-muted">None</span>
           )}
         </span>
         <Fa icon={faChevronRight} size={12} className="ov-chev" />

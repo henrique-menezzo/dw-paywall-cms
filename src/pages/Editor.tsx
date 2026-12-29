@@ -9,9 +9,9 @@ import { OverridesCard, plural } from '../components/Overrides';
 import { PreviewPanel } from '../components/PreviewPanel';
 import { PublishButton } from '../components/Publish';
 import { AB, INITIATORS, LAYOUT_NAMES, initiator, scopeName, type InitiatorId, type Layout, type Method, type Scope } from '../data';
-import { openField, openTab, showField } from '../focus';
+import { needsCard, openField, openTab, showField } from '../focus';
 import { changedKeys, dayTime, get, getStr, hasCard, isMember, ofEveryone, panelFor, panelsFor, scheduledIn, skipOnPaywall, testFor, testReach, versionChanges, versionParts, viewerOn, useDraft, useStore, type Panel, type Viewer } from '../store';
-import { resolveCfg, stepAt, stepsFor } from '../preview/resolve';
+import { oneScreen, resolveCfg, stepAt, stepsFor } from '../preview/resolve';
 
 const PANEL_NAMES: Record<Panel, string> = { offer: 'Offer card', paywall: 'Paywall', plans: 'Plans', checkout: 'Checkout', success: 'Success' };
 
@@ -25,7 +25,7 @@ const panelForStep = (step: string, cur: Panel, viewer: Viewer, layout: Layout):
 };
 
 function sub(scope: Scope) {
-  if (scope === 'default') return 'Every initiator starts from these. A change here reaches every initiator that doesn’t override it.';
+  if (scope === 'default') return 'Every initiator starts from these. A change here reaches all of them, except where one has its own.';
   if (scope === 'profile') return 'Plans and discounts on Manage Membership.';
   return initiator(scope)!.where;
 }
@@ -282,7 +282,7 @@ function TitleField({ member, membersOnly }: { member: boolean; membersOnly: boo
   );
 }
 
-function PaywallTab() {
+function PaywallTab({ joined }: { joined: boolean }) {
   const d = useDraft();
   const { scope, variant, value } = useSetting('paywall.layout');
   const skip = skipOnPaywall(d, scope, variant);
@@ -297,9 +297,12 @@ function PaywallTab() {
           </Card>
           <Card title="Text">
             <TitleField member={member} membersOnly={membersOnly} />
-            <Field k="paywall.cta" label="Button">
-              {(v, set) => <Text value={v} set={set} />}
-            </Field>
+            {/* paying right there, this button and the close link aren't on the screen */}
+            {!joined && (
+              <Field k="paywall.cta" label="Button">
+                {(v, set) => <Text value={v} set={set} />}
+              </Field>
+            )}
             <Field k="paywall.subtitle" label={value === 'drawer' ? 'Small line under the button' : 'Small line under the title'}>
               {(v, set) => <Text value={v} set={set} placeholder="Nothing" />}
             </Field>
@@ -308,6 +311,7 @@ function PaywallTab() {
               <SkipLink key="skip" label="Close link" />
             ) : (
               !membersOnly &&
+              !joined &&
               value !== 'split' && (
                 <Field key="free" k="checkout.freeMember" label="Close link">
                   {(v, set) => <Text value={v} set={set} />}
@@ -317,6 +321,7 @@ function PaywallTab() {
           </Card>
         </>
       }
+      after={joined && <MemberUpgrade />}
     />
   );
 }
@@ -327,7 +332,29 @@ const Tokens = () => (
   </p>
 );
 
+// a member with a saved card upgrades on the screen that has the plans, so these only show with Express Checkout on
+function MemberUpgrade() {
+  return (
+    <Card title="When a member upgrades">
+      <Field k="upgrade.cta" label="Button">
+        {(v, set) => <Text value={v} set={set} />}
+      </Field>
+      <Field k="upgrade.upgrading" label="While it works">
+        {(v, set) => <Text value={v} set={set} />}
+      </Field>
+      <Field k="upgrade.credit" label="Credit line">
+        {(v, set) => <Text value={v} set={set} />}
+      </Field>
+      <Field k="upgrade.dueToday" label="Due today line">
+        {(v, set) => <Text value={v} set={set} />}
+      </Field>
+      <Tokens />
+    </Card>
+  );
+}
+
 function CheckoutTab() {
+  const card = hasCard(useStore((s) => viewerOn(s.scope, s.pv.viewer)));
   return (
     <>
       <Card title="Payment">
@@ -338,21 +365,7 @@ function CheckoutTab() {
           {(v, set) => <Text value={v} set={set} />}
         </Field>
       </Card>
-      <Card title="When a member upgrades">
-        <Field k="upgrade.cta" label="Button">
-          {(v, set) => <Text value={v} set={set} />}
-        </Field>
-        <Field k="upgrade.upgrading" label="While it works">
-          {(v, set) => <Text value={v} set={set} />}
-        </Field>
-        <Field k="upgrade.credit" label="Credit line">
-          {(v, set) => <Text value={v} set={set} />}
-        </Field>
-        <Field k="upgrade.dueToday" label="Due today line">
-          {(v, set) => <Text value={v} set={set} />}
-        </Field>
-        <Tokens />
-      </Card>
+      {card && <MemberUpgrade />}
     </>
   );
 }
@@ -436,7 +449,10 @@ export function Editor() {
   const steps = stepsFor(scope, cfg, viewer) as string[];
   const stepName = steps[Math.min(pv.step, steps.length - 1)];
   const changed = changedKeys(d, scope, v);
-  const tabs = panelsFor(scope);
+  // with a saved card in the pop-up people pay on the paywall, so there's no Checkout tab and its texts for members move over
+  const joined = scope !== 'profile' && oneScreen(cfg.layout, viewer);
+  const tabs = panelsFor(scope).filter((p) => !(joined && p === 'checkout'));
+  const tab = joined && panel === 'checkout' ? 'paywall' : panel;
 
   // Another version or layout can have other screens, or the same ones in another order: stay on the one you were on.
   // Someone without an account starts on the plans, with the sign up one click away
@@ -485,15 +501,15 @@ export function Editor() {
               {x.running ? `Scheduled values are live. They end ${dayTime(x.until!)}.` : `New values go live here ${dayTime(x.at)}.`} <u>See them</u>
             </button>
           ))}
-          {scope !== 'default' && <OverridesCard scope={scope} keys={changed} v={v} vName={vName} />}
+          {(changed.length > 0 || v) && <OverridesCard scope={scope} keys={changed} v={v} vName={vName} />}
           {AB && isInit && <TestCard scope={scope as InitiatorId} />}
 
           {tabs.length > 1 && (
             <nav className="tabs" aria-label="Parts of the flow" data-help="tabs">
               {tabs.map((p) => {
-                const dirty = changed.some((k) => panelFor(d, scope, k, v) === p);
+                const dirty = changed.some((k) => panelFor(d, scope, k, v) === p || (joined && p === 'paywall' && needsCard(k)));
                 return (
-                  <button key={p} type="button" aria-current={panel === p || undefined} className={cx(panel === p && 'is-on')} onClick={() => openTab(p)}>
+                  <button key={p} type="button" aria-current={tab === p || undefined} className={cx(tab === p && 'is-on')} onClick={() => openTab(p)}>
                     {PANEL_NAMES[p]}
                     {dirty && <i className={cx('dot', v && 'is-variant')} />}
                   </button>
@@ -503,11 +519,11 @@ export function Editor() {
           )}
 
           <div className="panel-body">
-            {panel === 'offer' && <OfferCards />}
-            {panel === 'paywall' && <PaywallTab />}
-            {panel === 'plans' && <PlansEditor />}
-            {panel === 'checkout' && <CheckoutTab />}
-            {panel === 'success' && <SuccessTab />}
+            {tab === 'offer' && <OfferCards />}
+            {tab === 'paywall' && <PaywallTab joined={joined} />}
+            {tab === 'plans' && <PlansEditor />}
+            {tab === 'checkout' && <CheckoutTab />}
+            {tab === 'success' && <SuccessTab />}
           </div>
 
         </aside>

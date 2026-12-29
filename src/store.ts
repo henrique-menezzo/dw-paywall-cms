@@ -7,9 +7,8 @@ import {
   ME,
   PUBLISHED_AT,
   SEED_OFFERS,
-  SEED_OVERRIDES,
+  OWN,
   SEED_TESTS,
-  SEED_TEST_OVERRIDES,
   checkCode,
   offerName,
   fieldLabel,
@@ -61,7 +60,7 @@ export const same = (a: unknown, b: unknown) => JSON.stringify(a ?? null) === JS
 
 const seedDraft = (): Draft => ({
   defaults: clone(DEFAULTS),
-  overrides: Object.fromEntries([...INITIATORS.map((i) => i.id), 'profile'].map((s) => [s, clone({ ...SEED_OVERRIDES[s as Scope], ...(AB ? SEED_TEST_OVERRIDES[s as Scope] : {}) })])),
+  overrides: Object.fromEntries([...INITIATORS.map((i) => i.id), 'profile'].map((s) => [s, {}])),
   tests: AB ? clone(SEED_TESTS) : [],
   offers: clone(SEED_OFFERS),
 });
@@ -77,11 +76,7 @@ function seedHistory(live: Draft): Release[] {
     fn(x);
     return x;
   };
-  // the Christmas sale only touched movies
-  const before = from(live, (x) => {
-    x.overrides.movie = { 'checkout.dismiss': x.overrides.movie['checkout.dismiss'] };
-  });
-  const sale = from(before, (x) => {
+  const sale = from(live, (x) => {
     x.defaults['paywall.title'] = 'Black Friday: 52% Off';
     for (const id of ['insider_plus', 'all_access']) {
       x.defaults[`plan.${id}.discount`] = { code: 'bf', pct: 52 };
@@ -92,10 +87,6 @@ function seedHistory(live: Draft): Release[] {
   // before the pop-up, every initiator opened a drawer. Articles always had their own
   const saleInDrawer = from(sale, (x) => {
     x.defaults['paywall.layout'] = 'drawer';
-    for (const sc in x.overrides) {
-      if (x.overrides[sc]['paywall.layout'] !== 'split') delete x.overrides[sc]['paywall.layout'];
-      delete x.overrides[sc]['rollout.traffic'];
-    }
     x.tests = [];
   });
   const first = from(saleInDrawer, (x) => {
@@ -103,8 +94,7 @@ function seedHistory(live: Draft): Release[] {
     for (const k of Object.keys(x.defaults)) if (/title$|discount(Badge)?$/.test(k)) x.defaults[k] = clone(live.defaults[k]);
   });
   return [
-    { id: 'dec18', at: PUBLISHED_AT, by: 'Aaron Lensch', note: 'Christmas sale on movies', snap: clone(live) },
-    { id: 'dec3', at: 'Dec 3, 2026 at 2:14 PM', by: 'Aaron Lensch', note: 'End of Black Friday', snap: before },
+    { id: 'dec3', at: PUBLISHED_AT, by: 'Aaron Lensch', note: 'End of Black Friday', snap: clone(live) },
     { id: 'dec1', at: 'Dec 1, 2026 at 9:00 AM', by: 'Aaron Lensch', note: 'Pop-up turned on', snap: sale },
     { id: 'nov24', at: 'Nov 24, 2026 at 10:02 AM', by: 'Aaron Lensch', note: 'Black Friday', snap: saleInDrawer },
     { id: 'nov20', at: 'Nov 20, 2026 at 5:47 PM', by: 'Moved from Firebase', snap: first },
@@ -145,11 +135,16 @@ const evenly = (list: Test['variants']) => {
 };
 export const ofEveryone = (split: number, reach: number) => Math.round(split * reach) / 100;
 
+// what a place has before anyone changes it: its own text and plans when it comes with them, the default for the rest
+export function startsAs(d: Draft, scope: Scope, key: string): Value {
+  const own = OWN[scope];
+  return own && key in own ? own[key] : d.defaults[key];
+}
 export function get(d: Draft, scope: Scope, key: string, v: string | null = null): Value {
   const vv = variantValues(d, scope, v);
   if (vv && key in vv) return vv[key];
   if (scope !== 'default' && key in (d.overrides[scope] ?? {})) return d.overrides[scope][key];
-  return d.defaults[key];
+  return startsAs(d, scope, key);
 }
 export type Source = 'default' | 'override' | 'variant';
 export function source(d: Draft, scope: Scope, key: string, v: string | null = null): Source {
@@ -161,7 +156,7 @@ export function source(d: Draft, scope: Scope, key: string, v: string | null = n
 // the value one level up (what Reset goes back to)
 export function parentValue(d: Draft, scope: Scope, key: string, v: string | null = null): Value {
   if (v && variantValues(d, scope, v)) return get(d, scope, key, null);
-  return d.defaults[key];
+  return startsAs(d, scope, key);
 }
 export const getStr = (d: Draft, s: Scope, k: string, v: string | null = null) => (get(d, s, k, v) as string) ?? '';
 export const getPlans = (d: Draft, s: Scope, v: string | null = null) => (get(d, s, 'plans.list', v) as PlanId[]) ?? [];
@@ -252,7 +247,7 @@ function placeBack(d: Draft, old: Draft, scope: Scope): Draft {
   for (const k of new Set([...Object.keys(old.defaults), ...Object.keys(old.overrides[scope] ?? {})])) {
     if (scope === 'profile' && !profileAllows(k)) continue;
     const was = get(old, scope, k);
-    if (was !== undefined && !same(was, d.defaults[k])) own[k] = clone(was);
+    if (was !== undefined && !same(was, startsAs(d, scope, k))) own[k] = clone(was);
   }
   next.overrides[scope] = own;
   return next;
@@ -347,7 +342,7 @@ export type State = Draft & HelpSlice & {
   publish: () => void;
   openHistory: (id?: string) => void;
   closeHistory: () => void;
-  restore: (id: string, only?: Scope) => void;
+  restore: (id: string, only: Scope) => void;
   discard: () => void;
   setCanEdit: (on: boolean) => void;
   setWhen: (w: Partial<When>) => void;
@@ -416,6 +411,8 @@ function carried(seed: Draft): Draft & { saved: SavedPlan[] } {
     Object.assign(d.defaults, c.defaults);
     for (const [sc, o] of Object.entries(c.overrides)) {
       d.overrides[sc] = { ...d.overrides[sc], ...(o.set as Values) };
+      // V2's sample test starts Episode somewhere else, so a change there can be no change here
+      for (const k in d.overrides[sc]) if (same(d.overrides[sc][k], startsAs(d, sc as Scope, k))) delete d.overrides[sc][k];
       for (const k of o.gone) delete d.overrides[sc][k];
     }
     if (c.offers) d.offers = c.offers;
@@ -455,7 +452,7 @@ export const useStore = create<State>((set, getS) => {
       }
       if (scope === 'default') return value === undefined ? {} : { defaults: { ...s.defaults, [key]: value } };
       const o = { ...(s.overrides[scope] ?? {}) };
-      if (value === undefined || same(value, s.defaults[key])) delete o[key];
+      if (value === undefined || same(value, startsAs(d, scope, key))) delete o[key];
       else o[key] = value;
       return { overrides: { ...s.overrides, [scope]: o } };
     });
@@ -474,7 +471,7 @@ export const useStore = create<State>((set, getS) => {
     publishedAt: PUBLISHED_AT,
     publishedBy: 'Aaron Lensch',
     history: seedHistory(start),
-    historyOpen: params.get('history'),
+    historyOpen: h.route === 'editor' || params.get('history') === 'draft' ? params.get('history') : null,
     route: h.route,
     scope: h.scope,
     tab: (params.get('tab') as Tab) ?? 'entry',
@@ -513,7 +510,7 @@ export const useStore = create<State>((set, getS) => {
       const viewer = scope === 'manageMembershipOffer' ? 'member' : isMember(s.pv.viewer) && s.scope === 'manageMembershipOffer' ? 'new' : s.pv.viewer;
       const cur = scope === 'manageMembershipOffer' && s.pv.cur === 'all_access' ? 'insider' : s.pv.cur;
       const panel = scope !== 'manageMembershipOffer' && s.route === 'editor' && panelsFor(scope).includes(s.panel) && s.panel !== 'offer' ? s.panel : defaultPanel(scope);
-      set({ route, scope, panel, variant: null, openPlan: null, testOpen: false, applyFrom: null, pv: { ...s.pv, viewer, cur, step: 0, compare: false, full: false, diff: null } });
+      set({ route, scope, panel, variant: null, openPlan: null, testOpen: false, applyFrom: null, historyOpen: null, pv: { ...s.pv, viewer, cur, step: 0, compare: false, full: false, diff: null } });
       // focus follows the place you're on
       if (route === 'editor') requestAnimationFrame(() => document.getElementById('page-title')?.focus({ preventScroll: true }));
     },
@@ -560,7 +557,15 @@ export const useStore = create<State>((set, getS) => {
         if (!s.canEdit) return {};
         const d = draftOf(s);
         const overrides = { ...s.overrides };
-        for (const t of to) overrides[t] = { ...overrides[t], ...Object.fromEntries(applyEffect(d, from, keys, t).changes.map((k) => [k, clone(s.overrides[from][k])])) };
+        for (const t of to) {
+          const o = { ...overrides[t] };
+          for (const k of applyEffect(d, from, keys, t).changes) {
+            const v = s.overrides[from][k];
+            if (same(v, startsAs(d, t, k))) delete o[k];
+            else o[k] = clone(v);
+          }
+          overrides[t] = o;
+        }
         const what = keys.length === 1 ? fieldLabel(keys[0]) : `${keys.length} overrides`;
         return { overrides, undo: clone(d), toast: `${what} applied to ${to.length === 1 ? scopeName(to[0]) : `${to.length} initiators`}. Publish to make ${keys.length === 1 ? 'it' : 'them'} live.` };
       }),
@@ -712,14 +717,13 @@ export const useStore = create<State>((set, getS) => {
         const x = s.history.find((y) => y.id === id);
         if (!x || !s.canEdit) return {};
         const d = draftOf(s);
-        const back = only ? placeBack(d, x.snap, only) : clone(x.snap);
         return {
-          ...back,
+          ...placeBack(d, x.snap, only),
           undo: clone(d),
           historyOpen: null,
           variant: null,
           openPlan: null,
-          toast: `${only ? `${scopeName(only)} is` : 'Everything is'} back to ${shortDate(x.at)}. Publish to make it live.`,
+          toast: `${scopeName(only)} is back to ${shortDate(x.at)}. Publish to make it live.`,
         };
       }),
     discard: () => set((s) => ({ ...clone(s.published), undo: clone(draftOf(s)), publishOpen: false, variant: null, toast: 'Changes discarded.' })),
@@ -791,7 +795,7 @@ setInterval(() => useStore.getState().runSchedule(), 5000);
 const follow = () => {
   const h = fromHash();
   const s = useStore.getState();
-  if (h.route !== s.route || h.scope !== s.scope) useStore.setState({ ...h, panel: defaultPanel(h.scope), variant: null, openPlan: null });
+  if (h.route !== s.route || h.scope !== s.scope) useStore.setState({ ...h, panel: defaultPanel(h.scope), variant: null, openPlan: null, historyOpen: null });
 };
 window.addEventListener('hashchange', follow);
 // going back between two addresses that differ in more than the hash only fires this one
@@ -893,8 +897,8 @@ export function changes(s: Draft & { published: Draft }): Change[] {
         key: k,
         where: scopeName(sc as Scope),
         label: fieldLabel(k),
-        before: k in b ? show(b[k], k) : `${show(p.defaults[k], k)} (Default)`,
-        after: k in a ? show(a[k], k) : `${show(s.defaults[k], k)} (Default)`,
+        before: k in b ? show(b[k], k) : `${show(startsAs(p, sc as Scope, k), k)} (Default)`,
+        after: k in a ? show(a[k], k) : `${show(startsAs(s, sc as Scope, k), k)} (Default)`,
       });
     }
   }
@@ -918,6 +922,27 @@ export function changes(s: Draft & { published: Draft }): Change[] {
 }
 const PLAN_IDS = ['reader', 'insider', 'insider_plus', 'all_access', 'lifetime'];
 const cap = (x: string) => x[0].toUpperCase() + x.slice(1);
+
+// what looks different on one place between two versions, wherever the difference comes from
+export function placeChanges(a: Draft, b: Draft, scope: Scope): Change[] {
+  const plans = new Set([...getPlans(a, scope), ...getPlans(b, scope)]);
+  const out: Change[] = ORDER.filter((k) => {
+    const id = k.match(/^plan\.(\w+)\./)?.[1] as PlanId | undefined;
+    if (scope === 'profile' && !profileAllows(k)) return false;
+    return (!id || scope === 'default' || plans.has(id)) && usedOn(scope, k) && !same(get(a, scope, k), get(b, scope, k));
+  }).map((k) => ({ scope, place: scope, key: k, where: scopeName(scope), label: fieldLabel(k), before: show(get(a, scope, k), k), after: show(get(b, scope, k), k) }));
+  return [...out, ...changes({ ...b, published: a }).filter((c) => c.place === scope && (c.scope === 'tests' || c.scope === 'offers'))];
+}
+// the versions of one place, newest first. A publish that didn't touch it isn't one of them, so each keeps the date it first looked like that
+export function versionsOf(history: Release[], scope: Scope): (Release & { ids: string[] })[] {
+  const out: (Release & { ids: string[] })[] = [];
+  for (const x of history) {
+    const last = out[out.length - 1];
+    if (last && !placeChanges(x.snap, last.snap, scope).length) out[out.length - 1] = { ...x, ids: [...last.ids, x.id] };
+    else out.push({ ...x, ids: [x.id] });
+  }
+  return out;
+}
 
 export type Issue = { level: 'error' | 'warn'; scope: Scope; text: string; plan?: PlanId };
 export function issues(d: Draft): Issue[] {

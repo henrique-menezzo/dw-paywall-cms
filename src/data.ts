@@ -1,6 +1,9 @@
 // Everything here comes from the two Firebase configs in prod (Native Checkout + Paywall Drawer, doc "Prod Configs")
 // and from GROW-1626 for the real prices. The CMS stores one flat map of defaults and, per initiator, only the
-// keys it changes. Whatever an initiator doesn't change, it takes from the default.
+// keys it changes. Whatever an initiator doesn't change comes from what it starts with (OWN) or from the default.
+
+// V1 (the root link) edits and publishes. V2 (/v2/) adds the A/B tests.
+export const AB = document.documentElement.dataset.edition === '2';
 
 export type PlanId = 'reader' | 'insider' | 'insider_plus' | 'all_access' | 'lifetime';
 export type Cadence = 'year' | 'month' | 'once';
@@ -186,56 +189,36 @@ export const DEFAULTS: Values = {
   'upgrade.dueToday': 'Due Today',
 };
 
-// What prod changes per initiator. Values equal to the default count as inherited (e.g. every
-// "includePlans" that is just Monthly, Annual, All Access).
-export const SEED_OVERRIDES: Partial<Record<Scope, Values>> = {
-  episode: { 'checkout.dismiss': 'Continue to Watch' },
+// What an initiator comes with, from the prod config: its own text and plans. It's that initiator's default, so nothing
+// here counts as an override, and Reset goes back to it. Sales and one-off changes don't belong here: people make those in the CMS.
+const ARTICLE_PLANS: Values = {
+  'plans.list': ['reader', 'insider_plus', 'all_access'],
+  'plan.insider_plus.title': 'Articles + Video',
+  'plan.all_access.title': 'Full Access',
+};
+export const OWN: Partial<Record<Scope, Values>> = {
+  // in V2's sample test Episode still opens the drawer, and the pop-up is what's being tried against it
+  episode: { 'checkout.dismiss': 'Continue to Watch', ...(AB ? { 'paywall.layout': 'drawer' } : {}) },
   episode_all_access: {
     'plans.list': ['all_access'],
     'paywall.title': 'Get unlimited access to everything Daily Wire',
   },
-  // what dailywire.com shows on a movie today (Dec 28, 2026)
-  movie: {
-    'checkout.dismiss': 'Continue to Watch',
-    'paywall.title': 'Your Membership, Your Deal',
-    'plans.list': ['insider_plus', 'all_access'],
-    'plan.insider_plus.title': 'America 250 Plan',
-    'plan.insider_plus.badge': { style: 'red', text: '3 MONTHS FOR $17.76' },
-    'plan.insider_plus.discount': { code: 'america250', pct: 0, intro: { price: 17.76, months: 3, then: 149.99 } },
-    'plan.all_access.badge': { style: 'inverse', text: '40% OFF ANNUAL' },
-    'plan.all_access.discount': { code: 'christmas40', pct: 40 },
-  },
+  movie: { 'checkout.dismiss': 'Continue to Watch' },
   movieTickets: {
     'checkout.dismiss': 'Continue to Tickets',
     'plans.preselect': 'all_access',
     'paywall.title': 'Get Full Access + 1 Free Movie Ticket',
     'paywall.upgradeTitle': 'Get Full Access + 1 Free Movie Ticket',
-    'plan.insider_plus.badge': { style: 'inverse', text: 'MOST POPULAR' },
   },
-  article: {
-    'paywall.layout': 'split',
-    'checkout.dismiss': 'Continue to Read',
-    'plans.list': ['reader', 'insider_plus', 'all_access'],
-    'paywall.title': 'Get 50% off plans with video',
-    'plan.insider_plus.title': 'Articles + Video',
-    'plan.all_access.title': 'Full Access',
-    // the title promises 50% off, so the discount lives here now that Default has none
-    'plan.insider_plus.discount': { code: 'bf', pct: 52 },
-    'plan.all_access.discount': { code: 'bf', pct: 52 },
-  },
-  article_cta: {
-    'plans.list': ['reader', 'insider_plus', 'all_access'],
-    'plans.preselect': 'insider_plus',
-    'plan.insider_plus.title': 'Articles + Video',
-    'plan.all_access.title': 'Full Access',
-  },
+  article: { 'paywall.layout': 'split', 'checkout.dismiss': 'Continue to Read', ...ARTICLE_PLANS },
+  article_cta: { 'plans.preselect': 'insider_plus', ...ARTICLE_PLANS },
   mailbag: {
     'plans.list': ['all_access'],
     'plans.preselect': 'all_access',
     'paywall.title': 'Subscribe to Send a Mailbag Question',
     'paywall.upgradeTitle': 'Upgrade to All Access to Send a Mailbag Question',
   },
-  homepage: { 'paywall.layout': 'drawer' },
+  // what its offer card promises
   manageMembershipOffer: {
     'plans.list': ['all_access'],
     'paywall.upgradeTitle': 'Save $124.50. Get Everything.',
@@ -248,13 +231,21 @@ export const SEED_OVERRIDES: Partial<Record<Scope, Values>> = {
 // A plan with its text, badge and price, kept to use again on any paywall. It's a copy: changing one never changes a paywall that used it.
 export const SAVED_FIELDS = Object.keys(PLAN_FIELDS);
 export type SavedPlan = { id: string; base: PlanId; values: Values };
-const savedFrom = (id: string, scope: Scope, base: PlanId): SavedPlan => ({
+const savedPlan = (id: string, base: PlanId, own: Values): SavedPlan => ({
   id,
   base,
-  values: Object.fromEntries(SAVED_FIELDS.map((f) => [f, SEED_OVERRIDES[scope]?.[pk(base, f)] ?? DEFAULTS[pk(base, f)]])),
+  values: Object.fromEntries(SAVED_FIELDS.map((f) => [f, own[f] ?? DEFAULTS[pk(base, f)]])),
 });
 // the special plans already running today
-export const SEED_SAVED: SavedPlan[] = [savedFrom('sp1', 'movie', 'insider_plus'), savedFrom('sp2', 'movie', 'all_access'), savedFrom('sp3', 'article', 'insider_plus')];
+export const SEED_SAVED: SavedPlan[] = [
+  savedPlan('sp1', 'insider_plus', {
+    title: 'America 250 Plan',
+    badge: { style: 'red', text: '3 MONTHS FOR $17.76' },
+    discount: { code: 'america250', pct: 0, intro: { price: 17.76, months: 3, then: 149.99 } },
+  }),
+  savedPlan('sp2', 'all_access', { badge: { style: 'inverse', text: '40% OFF ANNUAL' }, discount: { code: 'christmas40', pct: 40 } }),
+  savedPlan('sp3', 'insider_plus', { title: 'Articles + Video' }),
+];
 
 // ---------- Manage Membership offer cards ----------
 export type OfferCard = {
@@ -316,11 +307,6 @@ export const SEED_TESTS: Test[] = [
     ],
   },
 ];
-// in the sample test Episode still opens the drawer, and the pop-up is what's being tried against it
-export const SEED_TEST_OVERRIDES: Partial<Record<Scope, Values>> = { episode: { 'paywall.layout': 'drawer' } };
-
-// V1 (the root link) edits and publishes. V2 (/v2/) adds the A/B tests.
-export const AB = document.documentElement.dataset.edition === '2';
 
 // ---------- Recurly (simulated lookup) ----------
 export const RECURLY: Record<string, { pct: number; intro?: Intro; plans: PlanId[] }> = {
@@ -345,5 +331,5 @@ export function checkCode(d: Discount, id: PlanId): CodeCheck | null {
   return { state: 'ok', pct: r.pct };
 }
 
-export const PUBLISHED_AT = 'Dec 18, 2026 at 9:00 AM';
+export const PUBLISHED_AT = 'Dec 3, 2026 at 2:14 PM';
 export const ME = 'Henrique Menezzo';

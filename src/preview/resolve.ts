@@ -100,6 +100,8 @@ export function stepsFor(scope: Scope, cfg: Cfg, viewer: Viewer): StepName[] {
   if (!hasCard(viewer)) return [...first, 'Paywall', 'Checkout', 'Success'];
   return [...first, ...(modal ? [] : (['Paywall'] as StepName[])), 'Checkout', 'Add card', 'Success'];
 }
+// with a saved card the pop-up has the plans and the payment on one screen, so there's no checkout of its own
+export const oneScreen = (layout: Layout, viewer: Viewer) => layout === 'modal' && hasCard(viewer);
 // where a screen is in the flow. With no paywall of its own, it's the screen that has the plans
 export function stepAt(steps: string[], name: string): number {
   const i = steps.indexOf(name);

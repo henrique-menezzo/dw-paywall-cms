@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react';
 import { LAYOUT_NAMES, scopeName, type Layout, type PlanId, type Scope } from '../data';
-import { changes, get, getPlans, isMember, same, shortDate, testFor, useDraft, useStore, viewerOn, type Change, type Draft, type Viewer } from '../store';
+import { changes, get, getPlans, isMember, placeChanges, same, shortDate, testFor, useDraft, useStore, versionsOf, viewerOn, type Change, type Draft, type Viewer } from '../store';
 import { memberOn, whereItShows } from '../focus';
 import { resolveCfg, stepAt, stepsFor } from '../preview/resolve';
 import { diffKeys, pickedFirst } from '../preview/spots';
@@ -25,7 +25,8 @@ function valueOn(c: Change | undefined, i: number, d: Draft): string {
   return t ? `Test ${t.status}` : 'No test';
 }
 
-// every publish, side by side with what's live, and the way back to it
+// the versions of the place you're in, side by side with what's live, and the way back to one.
+// 'draft' is everything you changed and haven't published, wherever it is
 export function History({ id }: { id: string }) {
   const draft = useDraft();
   const history = useStore((s) => s.history);
@@ -35,14 +36,16 @@ export function History({ id }: { id: string }) {
   const canEdit = useCanEdit();
   const modal = useModal(closeHistory);
   const mine = changes({ ...draft, published: live }).length;
-  const old = history.slice(1);
+  const versions = versionsOf(history, here ?? 'default');
+  const old = versions.slice(1);
+  const mineHere = placeChanges(live, draft, here ?? 'default').length > 0;
   const isDraft = id === 'draft' && mine > 0;
-  const rel = isDraft ? undefined : (old.find((x) => x.id === id) ?? old[0]);
+  const rel = isDraft ? undefined : (old.find((x) => x.ids.includes(id)) ?? old[0]);
 
   // always the older one on the left
   const a = isDraft ? live : rel ? rel.snap : live;
   const b = isDraft ? draft : live;
-  const list = seen(a, b);
+  const list = isDraft ? seen(a, b) : placeChanges(a, b, here ?? 'default');
   const places = [...new Set(list.map((c) => c.place))];
   const first = Math.max(0, list.findIndex((c) => c.place === here));
   const [at, setAt] = useState(first);
@@ -70,7 +73,7 @@ export function History({ id }: { id: string }) {
             {!list.length && <p>Looks the same as what’s live.</p>}
             {places.map((p) => (
               <section key={p}>
-                <h4>{place(p)}</h4>
+                {isDraft && <h4>{place(p)}</h4>}
                 {list.map(
                   (c, i) =>
                     c.place === p && (
@@ -91,10 +94,12 @@ export function History({ id }: { id: string }) {
     <dialog className="fs hs" {...modal} aria-label="History">
       <Sides
         key={isDraft ? 'draft' : rel?.id}
+        at={here ?? 'default'}
         cur={cur}
         list={list}
         a={{ name: isDraft ? 'Live now' : (rel?.at ?? 'Live now'), d: a, v: null }}
         b={{ name: isDraft ? 'Your changes' : 'Live now', d: b, v: null }}
+        title={isDraft ? 'Your changes' : `${place(here ?? 'default')} history`}
         back={here ? 'Back to editing' : 'Back'}
         onClose={closeHistory}
       >
@@ -104,9 +109,9 @@ export function History({ id }: { id: string }) {
             <li className="hs-item is-live">
               <p className="hs-v">
                 <b>
-                  {history[0].at} <em>Live now</em>
+                  {versions[0].at} <em>Live now</em>
                 </b>
-                <span>{[history[0].by, history[0].note].filter(Boolean).join(' · ')}</span>
+                <span>{[versions[0].by, versions[0].note].filter(Boolean).join(' · ')}</span>
               </p>
             </li>
             {old.map((x) => row(x.id, x.at, [x.by, x.note].filter(Boolean).join(' · ')))}
@@ -127,16 +132,12 @@ export function History({ id }: { id: string }) {
           )}
           {canEdit && rel && list.length > 0 && (
             <div className="hs-act">
-              <button type="button" className="btn is-dark" onClick={() => restore(rel.id)}>
+              <button type="button" className="btn is-dark" onClick={() => restore(rel.id, here ?? 'default')}>
                 Go back to {shortDate(rel.at)}
               </button>
-              {places.length > 1 && cur && (
-                <button type="button" className="link" onClick={() => restore(rel.id, cur.place)}>
-                  Only {place(cur.place)}
-                </button>
-              )}
               <p>
-                {mine > 0 && `Your unpublished ${mine === 1 ? 'change' : 'changes'} will be replaced. `}
+                {here && here !== 'default' ? `Only ${scopeName(here)} goes back. ` : 'Every initiator goes back with it, except where one has its own. '}
+                {mineHere && 'Your unpublished changes here will be replaced. '}
                 Nothing goes live until you publish.
               </p>
             </div>
@@ -148,8 +149,8 @@ export function History({ id }: { id: string }) {
 }
 
 // ---------- the two previews ----------
-function Sides({ cur, list, a, b, back, onClose, children }: { cur?: Change; list: Change[]; a: Side; b: Side; back: string; onClose: () => void; children: React.ReactNode }) {
-  const scope: Scope = cur?.place ?? 'default';
+function Sides({ at, cur, list, a, b, title, back, onClose, children }: { at: Scope; cur?: Change; list: Change[]; a: Side; b: Side; title: string; back: string; onClose: () => void; children: React.ReactNode }) {
+  const scope: Scope = cur?.place ?? at;
   const [view, setView] = useState<{ viewer: Viewer; cur: PlanId; screen: string }>({ viewer: 'new', cur: 'insider', screen: 'Paywall' });
   const test = cur?.scope === 'tests';
   const device = useStore((s) => s.pv.device);
@@ -185,7 +186,7 @@ function Sides({ cur, list, a, b, back, onClose, children }: { cur?: Change; lis
   if (offers) marks.add('Offer card');
   return (
     <>
-      <Bar title="History" back={back} onClose={onClose}>
+      <Bar title={title} back={back} onClose={onClose}>
         <Who scope={scope} viewer={viewer} cur={plan} set={(x) => setView((y) => ({ ...y, ...x, screen: cardOn(viewer, x.viewer) || (x.viewer && y.screen === 'Add card') ? 'Checkout' : y.screen }))} />
       </Bar>
       <div className="hs-body">
@@ -211,7 +212,7 @@ function Sides({ cur, list, a, b, back, onClose, children }: { cur?: Change; lis
             ))}
           </div>
           <div className="fs-foot">
-            <Steps steps={base} on={on} viewer={viewer} set={(i) => setView((x) => ({ ...x, screen: base[i] }))} marks={marks} />
+            <Steps steps={base} on={on} set={(i) => setView((x) => ({ ...x, screen: base[i] }))} marks={marks} />
           </div>
         </div>
       </div>

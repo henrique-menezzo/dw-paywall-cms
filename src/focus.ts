@@ -1,6 +1,6 @@
 import { MEMBER_PLANS, type PlanId, type Scope } from './data';
 import { changedKeys, currentDraft, hasCard, isMember, panelFor, panelsFor, skipOnPaywall, stepForPanel, useStore, viewerOn, withCard, type Draft, type Panel, type Viewer } from './store';
-import { resolveCfg, stepAt, stepsFor, visiblePlans, type Cfg } from './preview/resolve';
+import { oneScreen, resolveCfg, stepAt, stepsFor, visiblePlans, type Cfg } from './preview/resolve';
 
 // who sees this setting, and on which screen. Empty = whatever is on already works
 export function whereItShows(k: string, viewer: Viewer, d: Draft, scope: Scope, variant: string | null = null): { viewer?: Viewer; step?: string } {
@@ -30,6 +30,9 @@ export function memberOn(cfg: Cfg, cur: PlanId): PlanId {
   return (['insider', 'reader', 'insider_plus', 'all_access'] as PlanId[]).find((p) => visiblePlans(cfg, 'member', p).length) ?? cur;
 }
 
+// the texts for a member who upgrades are only there while the preview has a saved card
+export const needsCard = (k: string) => k.startsWith('upgrade.') && k !== 'upgrade.success' && !k.startsWith('upgrade.offer');
+
 // the preview follows the field you're in: a text only members see switches it to one
 export function showField(k: string) {
   const st = useStore.getState();
@@ -39,7 +42,7 @@ export function showField(k: string) {
   const cfg = resolveCfg(d, scope, variant);
   const cur0 = viewerOn(scope, pv.viewer);
   const want = whereItShows(k, cur0, d, scope, variant);
-  const viewer = viewerOn(scope, want.viewer ?? cur0);
+  const viewer = needsCard(k) ? 'member' : viewerOn(scope, want.viewer ?? cur0);
   const steps = stepsFor(scope, cfg, viewer) as string[];
   let step = want.step ? stepAt(steps, want.step) : pv.step;
   if (step < 0) step = Math.max(0, stepAt(steps, stepForPanel(st.panel)));
@@ -47,6 +50,12 @@ export function showField(k: string) {
   // with the before and after open, it follows you to another override and closes on anything else
   const diff = pv.diff && pv.diff !== ALL && pv.diff !== k ? (changedKeys(d, scope, variant).includes(k) ? k : null) : pv.diff;
   if (viewer !== pv.viewer || step !== pv.step || cur !== pv.cur || diff !== pv.diff) st.setPv({ viewer, step, cur, diff });
+}
+
+// the tab on screen: with everything on one screen, what was on Checkout is on Paywall
+export function tabNow(): Panel {
+  const { scope, variant, pv, panel } = useStore.getState();
+  return panel === 'checkout' && oneScreen(resolveCfg(currentDraft(), scope, variant).layout, viewerOn(scope, pv.viewer)) ? 'paywall' : panel;
 }
 
 // a tab and the screen that goes with it

@@ -123,8 +123,8 @@ const MAIN: Guide[] = [
         title: 'Change checkout',
         where: { to: `${ANY}?tab=checkout`, target: 'checkout.methods' },
         blocks: [
-          steps('Open the **Checkout** tab.', 'Under **Payment methods**, pick the ways people can pay.', 'Under **When a member upgrades**, change the text for people who already pay.'),
-          shot('checkout', 'The Checkout tab has the ways to pay and the text for upgrades.'),
+          steps('Open the **Checkout** tab.', 'Under **Payment methods**, pick the ways people can pay.', 'With **Express Checkout** on, people pay on the paywall, so everything is in the **Paywall** tab.'),
+          shot('checkout', 'The Checkout tab has the ways to pay.'),
         ],
       },
       {
@@ -153,51 +153,50 @@ const MAIN: Guide[] = [
     id: 'overrides',
     topic: 'getting-started',
     name: 'Overrides',
-    title: 'See what an initiator changes',
-    intro: 'Every initiator starts from Default. An override is anything it does differently.',
-    updated: '2026-12-28',
+    title: 'Change just one initiator',
+    intro: 'Change something on just one initiator and that’s an override. The others stay the same.',
+    updated: '2026-12-29',
     sections: [
       {
+        id: 'make',
+        title: 'Make the change',
+        where: { to: `${LIST}/movie?tab=paywall`, target: 'paywall.title' },
+        blocks: [
+          p('Open the initiator and change any field. It turns blue, and a blue box at the top lists everything you changed there.'),
+          shot('override-new', 'A blue field is different from Default.'),
+          note('An override keeps its own value, even if someone changes Default later.'),
+        ],
+      },
+      {
+        id: 'compare',
+        title: 'Compare it with Default',
+        where: { to: ANY, target: 'overrides' },
+        blocks: [
+          steps(
+            'Click a change in the blue box. The preview splits in two, with Default next to this initiator.',
+            'Click **See all** to mark every change at once.',
+            'Click **Show only** and its name, under the preview, to go back to one.',
+          ),
+          shot('diff', 'Click an override to see Default and Movie next to each other.'),
+        ],
+      },
+      {
         id: 'find',
-        title: 'Find the overrides',
+        title: 'Find them in the list',
         where: { to: LIST, target: 'initiators' },
         blocks: [
           steps(
-            'Look at the **Overrides** column in the list. **Same as Default** means nothing is different.',
-            'Click the number, like **8 overrides**, to read them right there.',
+            'Look at the **Overrides** column in the list. **None** means nothing was changed there.',
+            'Click the number, like **3 overrides**, to read them right there.',
             'Click one to open the initiator on that change.',
           ),
           shot('list-open', 'Click the number to read the overrides without leaving the list.'),
         ],
       },
       {
-        id: 'compare',
-        title: 'Compare one with Default',
-        where: { to: `${LIST}/movie`, target: 'overrides' },
-        blocks: [
-          steps(
-            'Open an initiator. Its overrides are in the blue box on the right.',
-            'Click one. The preview splits in two, with Default next to this initiator.',
-            'Click **See all** to mark every change at once.',
-            'Click **Show only Movie** under the preview to go back to one.',
-          ),
-          shot('diff', 'Click an override to see Default and Movie next to each other.'),
-        ],
-      },
-      {
-        id: 'make',
-        title: 'Make a new one',
-        where: { to: `${LIST}/movie?tab=paywall`, target: 'paywall.title' },
-        blocks: [
-          p('Open the initiator and change any field. It turns blue and joins the list at the top.'),
-          shot('override-new', 'A blue field is different from Default.'),
-          note('An override keeps its own value, even if someone changes Default later.'),
-        ],
-      },
-      {
         id: 'reset',
-        title: 'Go back to Default',
-        where: { to: `${LIST}/movie`, target: 'overrides' },
+        title: 'Undo it',
+        where: { to: ANY, target: 'overrides' },
         blocks: [
           steps('Click **Reset** next to the name of the field.', 'To drop them all, click **Reset all** in the blue box.'),
           tip('Reset all by mistake? Click Undo at the bottom of the screen. It stays there for 10 seconds.'),
@@ -216,9 +215,9 @@ const MAIN: Guide[] = [
       {
         id: 'what',
         title: 'Choose what to copy',
-        where: { to: `${LIST}/movie`, target: 'apply' },
+        where: { to: ANY, target: 'apply' },
         blocks: [
-          steps('Open the initiator that has the changes.', 'In the blue box on the right, click **Apply to other initiators**.', 'Check what you want to copy. What you just changed is already checked.'),
+          steps('Make your changes on one initiator.', 'In the blue box on the right, click **Apply to other initiators**.', 'Check what you want to copy. What you just changed is already checked.'),
           shot('apply', 'The left side is what gets copied.'),
         ],
       },
@@ -254,6 +253,7 @@ const MAIN: Guide[] = [
         blocks: [
           steps('On the **Paywall** tab, go to **Plans**.', 'Drag a plan up or down.', 'Click the **×** to take one off. It only leaves this paywall.'),
           shot('plans', 'Drag to change the order. The × takes a plan off.'),
+          note('Article already comes with Articles, Articles + Video and Full Access, in that order.'),
           note('Members only see the plans above the one they have.'),
         ],
       },
@@ -430,19 +430,19 @@ const MAIN: Guide[] = [
       {
         id: 'saved',
         title: 'See it with a saved card',
-        where: { to: `${ANY}?tab=checkout`, target: 'preview-who' },
+        where: { to: `${ANY}?tab=paywall`, target: 'preview-who' },
         blocks: [
-          p('Someone with a saved card picks a plan and pays on the same screen.'),
-          steps('Above the preview, pick **Account** and turn on **Express Checkout**.', 'To change the title, the small line or the plans, go to the **Paywall** tab.'),
-          shot('checkout-saved', 'With Express Checkout on, the plans and the payment are one screen.'),
+          p('Someone with a saved card picks a plan and pays on the paywall. There’s no checkout screen.'),
+          steps('Above the preview, pick **Account** and turn on **Express Checkout**.', 'Change it in the **Paywall** tab. The **Checkout** tab is gone while the switch is on.'),
+          shot('checkout-saved', 'With Express Checkout on, the payment is under the plans.'),
         ],
       },
       {
         id: 'members',
         title: 'Change it for members who upgrade',
-        where: { to: `${ANY}?tab=checkout`, target: 'upgrade.cta' },
+        where: { to: `${ANY}?tab=paywall`, target: 'upgrade.cta' },
         blocks: [
-          steps('Above the preview, pick **Account** and a paid plan.', 'Under **When a member upgrades**, change the button and the two lines about the price.'),
+          steps('Above the preview, pick **Account** and a paid plan.', 'Turn on **Express Checkout**.', 'At the end of the **Paywall** tab, under **When a member upgrades**, change the button and the two lines about the price.'),
           shot('checkout-member', 'Members see what they get back and what they pay today.'),
           note('{plan} and {discount} fill in for each person, so keep them in the text.'),
         ],
@@ -524,15 +524,15 @@ const MAIN: Guide[] = [
     topic: 'publishing',
     name: 'History',
     title: 'Go back to an older version',
-    intro: 'Every publish is saved, so you can see what changed and bring any version back.',
-    updated: '2026-12-28',
+    intro: 'Every initiator keeps its old versions, so you can see what changed and bring one back.',
+    updated: '2026-12-29',
     sections: [
       {
         id: 'open',
         title: 'See what changed',
-        where: { to: LIST, target: 'history' },
+        where: { to: ANY, target: 'history' },
         blocks: [
-          steps('Click **History** at the top right.', 'Pick a version. You see when it went live and who published it.', 'The first preview is how it was. The second is how it is now.'),
+          steps('Open an initiator and click **History** at the top right.', 'Pick a version. You see when it went live and who published it.', 'The first preview is how it was. The second is how it is now.'),
           shot('history', 'Pick a version to see it next to what’s live now.'),
         ],
       },
@@ -540,8 +540,9 @@ const MAIN: Guide[] = [
         id: 'back',
         title: 'Bring it back',
         blocks: [
-          steps('Click **Go back to** and the date.', 'If the version changed more than one place, you can bring back only the one you’re looking at.', 'Click **Publish** to make it live.'),
-          warn('It replaces anything you changed and haven’t published yet.'),
+          steps('Click **Go back to** and the date. Only this initiator goes back.', 'Click **Publish** to make it live.'),
+          tip('If something changed on all of them, like a sale, go back from **Default settings**.'),
+          warn('It replaces anything you changed here and haven’t published yet.'),
         ],
       },
     ],

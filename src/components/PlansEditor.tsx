@@ -103,7 +103,8 @@ function AddPlan({ list }: { list: PlanId[] }) {
   const regular: Row[] = PLANS.flatMap(({ id }) => {
     const on = list.includes(id);
     if (on && (profile || !changed.some((k) => k.startsWith(`plan.${id}.`)))) return [];
-    const x = on ? planView(d, v ? scope : 'default', id, null) : planView(d, scope, id, v);
+    const plain = v ? d : { ...d, overrides: { ...d.overrides, [scope]: {} } };
+    const x = on ? planView(plain, scope, id, null) : planView(d, scope, id, v);
     return [{ key: id, title: x.title, small: line(id, x.title, x.discount, on), p: x.p, go: () => put(id, on ? 'plain' : null) }];
   });
   const kept: Row[] = (profile ? [] : saved).map((x: SavedPlan) => {

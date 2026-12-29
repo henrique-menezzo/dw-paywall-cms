@@ -46,7 +46,7 @@ export function OverrideList({ scope, keys, v = null, onPick, onReset }: { scope
   );
 }
 
-// top of the panel: every override, one line each. Clicking one shows it next to Default in the preview
+// top of the panel, once there's something in it: every override, one line each. Clicking one shows it next to Default in the preview
 export function OverridesCard({ scope, keys, v, vName }: { scope: Scope; keys: string[]; v: string | null; vName?: string }) {
   const d = useDraft();
   const diff = useStore((s) => s.pv.diff);
@@ -56,16 +56,8 @@ export function OverridesCard({ scope, keys, v, vName }: { scope: Scope; keys: s
   const canEdit = useCanEdit();
   if (!keys.length)
     return (
-      <p className={cx('ovr is-none', v && 'is-variant')} data-help="overrides">
-        {v ? (
-          <>
-            <b>No changes in {vName} yet</b> {canEdit ? 'Edit anything below and only this version changes.' : ''}
-          </>
-        ) : (
-          <>
-            <b>No overrides</b> Everything here comes from Default.
-          </>
-        )}
+      <p className="ovr is-none is-variant" data-help="overrides">
+        <b>No changes in {vName} yet</b> {canEdit ? 'Edit anything below and only this version changes.' : ''}
       </p>
     );
   const all = keys.length > 1;

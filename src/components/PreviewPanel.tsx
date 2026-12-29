@@ -115,17 +115,17 @@ export function ThemeSwitch() {
   );
 }
 
-// with a card on file, plans and payment are one screen
-export const stepLabel = (s: string, viewer: Viewer) => (s === 'Add card' ? 'Add payment method' : s === 'Checkout' && hasCard(viewer) ? 'Plans and payment' : s);
+// with a card on file, plans and payment are one screen: the paywall
+export const stepLabel = (s: string, steps: string[]) => (s === 'Add card' ? 'Payment method' : s === 'Checkout' && !steps.includes('Paywall') ? 'Paywall' : s);
 
-export function Steps({ steps, on, viewer, set, marks, variant }: { steps: string[]; on: number; viewer: Viewer; set: (i: number) => void; marks?: Set<string>; variant?: boolean }) {
+export function Steps({ steps, on, set, marks, variant }: { steps: string[]; on: number; set: (i: number) => void; marks?: Set<string>; variant?: boolean }) {
   if (steps.length < 2) return null;
   return (
     <ol className="pv-steps" data-help="preview-steps">
       {steps.map((s, i) => (
         <li key={s}>
           <button type="button" className={cx(i === on && 'is-on')} aria-current={i === on ? 'step' : undefined} onClick={() => set(i)}>
-            {stepLabel(s, viewer)}
+            {stepLabel(s, steps)}
             {marks?.has(s) && <i className={cx('dot', variant && 'is-variant')} />}
           </button>
         </li>
@@ -138,7 +138,7 @@ function StepsHere() {
   const setPv = useStore((s) => s.setPv);
   const steps = stepsFor(scope, resolveCfg(d, scope, v), viewer) as string[];
   const dots = diff ? screensOf(keys, viewer, d, scope, v, steps) : undefined;
-  return <Steps steps={steps} on={Math.min(pv.step, steps.length - 1)} viewer={viewer} set={(step) => setPv({ step })} marks={dots} variant={!!v} />;
+  return <Steps steps={steps} on={Math.min(pv.step, steps.length - 1)} set={(step) => setPv({ step })} marks={dots} variant={!!v} />;
 }
 
 // an override next to what Default says, with only that one tinted
@@ -394,7 +394,7 @@ export function Compare() {
         })}
       </div>
       <div className="fs-foot">
-        <Steps steps={base} on={on} viewer={viewer} set={(i) => goTo(base[i])} marks={marks} variant />
+        <Steps steps={base} on={on} set={(i) => goTo(base[i])} marks={marks} variant />
       </div>
     </dialog>
   );

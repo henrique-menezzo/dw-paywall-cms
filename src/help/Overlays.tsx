@@ -30,7 +30,9 @@ export function Spotlight() {
       follow = requestAnimationFrame(track);
     };
     const find = () => {
-      el = document.querySelector(`[data-help="${spot.target}"]`);
+      const at = (t: string) => document.querySelector<HTMLElement>(`[data-help="${t}"]`);
+      // give the page a moment to draw it before settling for the other one
+      el = at(spot.target) ?? (spot.or && tries > 12 ? at(spot.or) : null);
       if (!el) {
         if (tries++ < 90) raf = requestAnimationFrame(find);
         return;

@@ -1,6 +1,7 @@
 import type { State } from '../store';
 import type { Shot, Where } from './guides';
-import { openPlace } from './place';
+import { needsCard, showField, tabNow } from '../focus';
+import { insteadOf, openPlace, whereNow } from './place';
 
 // ---------- the help: what the panel shows, and where on the screen it points ----------
 export type HelpCtx = { guide: string; section: string | null } | null;
@@ -11,7 +12,7 @@ export type HelpSlice = {
   ctx: HelpCtx;
   help: HelpView;
   palette: boolean;
-  spot: { target: string; n: number } | null;
+  spot: { target: string; or?: string; n: number } | null;
   pinned: number;
   lightbox: { shots: Shot[]; i: number } | null;
   setPalette: (open: boolean) => void;
@@ -36,7 +37,7 @@ export function ctxOf(s: Pick<State, 'route' | 'scope' | 'panel' | 'openPlan' | 
   if (s.scope === 'profile') return { guide: 'discounts', section: 'profile' };
   if (s.panel === 'offer') return { guide: 'offer-cards', section: 'who' };
   if (s.openPlan) return { guide: 'change-a-paywall', section: 'plan' };
-  return { guide: 'change-a-paywall', section: s.panel };
+  return { guide: 'change-a-paywall', section: tabNow() };
 }
 
 // ?how=home, ?how=discounts or ?how=discounts.code opens the panel right there
@@ -81,8 +82,12 @@ export const helpSlice = (set: (p: Partial<State>) => void, get: () => State): O
 
   goThere: (w, guide, section) => {
     set({ pinned: Date.now() });
-    openPlace(w.to);
-    set({ help: { open: true, guide, section, topic: null }, spot: { target: w.target, n: Date.now() } });
+    const { to, target } = whereNow(w);
+    openPlace(to);
+    // the field may need another person in the preview, or it isn't on the page
+    if (needsCard(target)) get().setPanel('checkout');
+    showField(target);
+    set({ help: { open: true, guide, section, topic: null }, spot: { target, or: insteadOf(target), n: Date.now() } });
   },
   clearSpot: () => set({ spot: null }),
 
