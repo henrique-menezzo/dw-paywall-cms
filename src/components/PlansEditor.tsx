@@ -168,7 +168,7 @@ function AddPlan({ list }: { list: PlanId[] }) {
         all[(all.indexOf(document.activeElement as HTMLButtonElement) + step + all.length) % all.length]?.focus();
       }}
     >
-      <button type="button" className="pm-btn" ref={btn} aria-expanded={open} onClick={() => setOpen(!open)}>
+      <button type="button" className="pm-btn" data-help="add-plan" ref={btn} aria-expanded={open} onClick={() => setOpen(!open)}>
         <Fa icon={faPlus} size={12} />
         Add a plan
         <Fa icon={faChevronDown} size={11} className="pm-chev" />
@@ -214,7 +214,7 @@ function PlanList({ onOpen }: { onOpen: (id: PlanId) => void }) {
   const name = (id: PlanId) => planView(d, scope, id, v).title;
   return (
     <Card title="Plans" aside={<Mark k="plans.list" label="Plans" />}>
-      <div className={cx('f', s.mine && 'is-changed', s.variant && 'in-variant')} data-key="plans.list">
+      <div className={cx('f', s.mine && 'is-changed', s.variant && 'in-variant')} data-key="plans.list" data-help="plans.list">
         <div className="pl-list">
           {list.map((id, i) => (
             <PlanRow
@@ -378,13 +378,13 @@ function SavePlan({ id }: { id: PlanId }) {
   const now = planNow({ ...d, scope, variant: v }, id);
   if (saved.some((x) => x.base === id && same(x.values, now.values)))
     return (
-      <span className="pd-saved">
+      <span className="pd-saved" data-help="save-plan">
         <Fa icon={faCheck} size={12} /> In your saved plans
       </span>
     );
   if (scope !== 'default' && same(now.values, planNow({ ...d, scope: 'default', variant: null }, id).values)) return null;
   return (
-    <button type="button" className="back" title="Use it on other paywalls too" onClick={() => save(id)}>
+    <button type="button" className="back" data-help="save-plan" title="Use it on other paywalls too" onClick={() => save(id)}>
       <Fa icon={faBookmark} size={12} /> Save plan
     </button>
   );

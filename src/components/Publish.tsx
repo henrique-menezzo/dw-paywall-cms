@@ -21,7 +21,7 @@ export function PublishButton() {
   const soon = useStore((s) => s.scheduled).length;
   const errs = issues(d).filter((i) => i.level === 'error').length;
   return (
-    <div className="pub-wrap">
+    <div className="pub-wrap" data-help="publish-bar">
       {!canEdit && (
         <p className="ro">
           <b>
@@ -37,7 +37,7 @@ export function PublishButton() {
           {soon} scheduled
         </button>
       )}
-      <button type="button" className="pub" onClick={() => openHistory()}>
+      <button type="button" className="pub" data-help="history" onClick={() => openHistory()}>
         <Fa icon={faClockRotateLeft} size={13} /> History
       </button>
       {canEdit && n > 0 && (

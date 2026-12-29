@@ -9,6 +9,7 @@ import './styles/cms.css';
 import './styles/site.css';
 import './styles/checkout.css';
 import './styles/paywall.css';
+import './styles/help.css';
 import { App } from './App';
 
 createRoot(document.getElementById('root')!).render(

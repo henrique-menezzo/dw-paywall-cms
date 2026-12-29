@@ -121,7 +121,7 @@ export const stepLabel = (s: string, viewer: Viewer) => (s === 'Add card' ? 'Add
 export function Steps({ steps, on, viewer, set, marks, variant }: { steps: string[]; on: number; viewer: Viewer; set: (i: number) => void; marks?: Set<string>; variant?: boolean }) {
   if (steps.length < 2) return null;
   return (
-    <ol className="pv-steps">
+    <ol className="pv-steps" data-help="preview-steps">
       {steps.map((s, i) => (
         <li key={s}>
           <button type="button" className={cx(i === on && 'is-on')} aria-current={i === on ? 'step' : undefined} onClick={() => set(i)}>
@@ -216,9 +216,9 @@ export function PreviewPanel() {
   };
   return (
     <div className="pv">
-      <div className="pv-bar">
+      <div className="pv-bar" data-help="preview-who">
         <WhoHere />
-        <div className="pv-tools">
+        <div className="pv-tools" data-help="preview-tools">
           <ThemeSwitch />
           <Device />
           <button type="button" className="icon-btn" title="Full screen" onClick={() => setPv({ full: true })}>

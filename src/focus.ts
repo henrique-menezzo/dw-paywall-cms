@@ -1,5 +1,5 @@
 import { MEMBER_PLANS, type PlanId, type Scope } from './data';
-import { changedKeys, currentDraft, hasCard, isMember, panelFor, panelsFor, skipOnPaywall, stepForPanel, useStore, viewerOn, withCard, type Draft, type Viewer } from './store';
+import { changedKeys, currentDraft, hasCard, isMember, panelFor, panelsFor, skipOnPaywall, stepForPanel, useStore, viewerOn, withCard, type Draft, type Panel, type Viewer } from './store';
 import { resolveCfg, stepAt, stepsFor, visiblePlans, type Cfg } from './preview/resolve';
 
 // who sees this setting, and on which screen. Empty = whatever is on already works
@@ -47,6 +47,15 @@ export function showField(k: string) {
   // with the before and after open, it follows you to another override and closes on anything else
   const diff = pv.diff && pv.diff !== ALL && pv.diff !== k ? (changedKeys(d, scope, variant).includes(k) ? k : null) : pv.diff;
   if (viewer !== pv.viewer || step !== pv.step || cur !== pv.cur || diff !== pv.diff) st.setPv({ viewer, step, cur, diff });
+}
+
+// a tab and the screen that goes with it
+export function openTab(p: Panel) {
+  const st = useStore.getState();
+  const { scope, variant, pv } = st;
+  st.setPanel(p);
+  const steps = stepsFor(scope, resolveCfg(currentDraft(), scope, variant), viewerOn(scope, pv.viewer)) as string[];
+  st.setPv({ step: Math.max(0, stepAt(steps, stepForPanel(p))) });
 }
 
 export const ALL = 'all';

@@ -9,8 +9,8 @@ import { OverridesCard, plural } from '../components/Overrides';
 import { PreviewPanel } from '../components/PreviewPanel';
 import { PublishButton } from '../components/Publish';
 import { AB, INITIATORS, LAYOUT_NAMES, initiator, scopeName, type InitiatorId, type Layout, type Method, type Scope } from '../data';
-import { openField, showField } from '../focus';
-import { changedKeys, dayTime, get, getStr, hasCard, isMember, ofEveryone, panelFor, panelsFor, scheduledIn, skipOnPaywall, stepForPanel, testFor, testReach, versionChanges, versionParts, viewerOn, useDraft, useStore, type Panel, type Viewer } from '../store';
+import { openField, openTab, showField } from '../focus';
+import { changedKeys, dayTime, get, getStr, hasCard, isMember, ofEveryone, panelFor, panelsFor, scheduledIn, skipOnPaywall, testFor, testReach, versionChanges, versionParts, viewerOn, useDraft, useStore, type Panel, type Viewer } from '../store';
 import { resolveCfg, stepAt, stepsFor } from '../preview/resolve';
 
 const PANEL_NAMES: Record<Panel, string> = { offer: 'Offer card', paywall: 'Paywall', plans: 'Plans', checkout: 'Checkout', success: 'Success' };
@@ -110,7 +110,7 @@ function WhatPeopleSee() {
   const n = Number(traffic.value);
   return (
     <>
-      <div className={cx('f', s.mine && 'is-changed', s.variant && 'in-variant')} data-key="paywall.layout">
+      <div className={cx('f', s.mine && 'is-changed', s.variant && 'in-variant')} data-key="paywall.layout" data-help="paywall.layout">
         <fieldset className="ctl" disabled={s.locked}>
           <div className="layouts" role="group" aria-label="What people see">
             {LAYOUTS.map((l) => (
@@ -139,7 +139,7 @@ function WhatPeopleSee() {
       </div>
       {/* a version shares the people who already see the pop-up, so the number stays out of it */}
       {cur === 'modal' && !s.variant && (
-        <div className="f" data-key="rollout.traffic">
+        <div className="f" data-key="rollout.traffic" data-help="rollout.traffic">
           <div className={cx('f is-row', traffic.mine && 'is-changed')}>
             <span className="f-label">Pop-up shown to</span>
             <span className="f-side">
@@ -174,6 +174,7 @@ function TestCard({ scope }: { scope: InitiatorId }) {
       <Card
         title="A/B test"
         className="is-test"
+        help="test"
         aside={
           <button type="button" className="link" onClick={() => createTest(scope)}>
             Start a test
@@ -194,6 +195,7 @@ function TestCard({ scope }: { scope: InitiatorId }) {
         </>
       }
       className="is-test"
+      help="test"
       aside={
         canEdit && (
           <button type="button" className="link" onClick={() => setTestOpen(true)}>
@@ -232,7 +234,7 @@ function TestCard({ scope }: { scope: InitiatorId }) {
         )}
       </div>
       <p className="f-hint">Share of everyone who gets here.</p>
-      <button type="button" className="cmp-btn" onClick={() => setPv({ compare: true })}>
+      <button type="button" className="cmp-btn" data-help="compare" onClick={() => setPv({ compare: true })}>
         <Fa icon={faTableColumns} size={13} />
         Compare side by side
       </button>
@@ -377,7 +379,7 @@ function SuccessTab() {
       </Card>
       {subscribes && (
         <Card title="Upsell" aside={<Mark k="upgrade.offer" label="Upsell" />}>
-          <div className={cx('f', upsell.mine && 'is-changed', upsell.variant && 'in-variant')} data-key="upgrade.offer">
+          <div className={cx('f', upsell.mine && 'is-changed', upsell.variant && 'in-variant')} data-key="upgrade.offer" data-help="upgrade.offer">
             <div className="f is-row">
               <span className="f-label">Offer an upgrade</span>
               <fieldset className="ctl" disabled={upsell.locked}>
@@ -459,10 +461,6 @@ export function Editor() {
     if (p && p !== panel && tabs.includes(p)) setPanel(p);
   }, [stepName, viewer]); // eslint-disable-line react-hooks/exhaustive-deps
 
-  const openTab = (p: Panel) => {
-    setPanel(p);
-    setPv({ step: Math.max(0, stepAt(steps, stepForPanel(p))) });
-  };
   const soon = scheduledIn(scheduled, scope);
 
   return (
@@ -491,7 +489,7 @@ export function Editor() {
           {AB && isInit && <TestCard scope={scope as InitiatorId} />}
 
           {tabs.length > 1 && (
-            <nav className="tabs" aria-label="Parts of the flow">
+            <nav className="tabs" aria-label="Parts of the flow" data-help="tabs">
               {tabs.map((p) => {
                 const dirty = changed.some((k) => panelFor(d, scope, k, v) === p);
                 return (

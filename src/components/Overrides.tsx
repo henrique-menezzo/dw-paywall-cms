@@ -10,7 +10,7 @@ function ApplyButton({ scope }: { scope: Scope }) {
   const setApplyFrom = useStore((s) => s.setApplyFrom);
   if (!from) return null;
   return (
-    <button type="button" className="link" onClick={() => setApplyFrom(from)}>
+    <button type="button" className="link" data-help="apply" onClick={() => setApplyFrom(from)}>
       Apply to other initiators
     </button>
   );
@@ -56,7 +56,7 @@ export function OverridesCard({ scope, keys, v, vName }: { scope: Scope; keys: s
   const canEdit = useCanEdit();
   if (!keys.length)
     return (
-      <p className={cx('ovr is-none', v && 'is-variant')}>
+      <p className={cx('ovr is-none', v && 'is-variant')} data-help="overrides">
         {v ? (
           <>
             <b>No changes in {vName} yet</b> {canEdit ? 'Edit anything below and only this version changes.' : ''}
@@ -70,7 +70,7 @@ export function OverridesCard({ scope, keys, v, vName }: { scope: Scope; keys: s
     );
   const all = keys.length > 1;
   return (
-    <section className={cx('ovr', v && 'is-variant')}>
+    <section className={cx('ovr', v && 'is-variant')} data-help="overrides">
       <header className="ovr-h">
         <div>
           <h2>{v ? `${plural(keys.length, 'change')} in ${vName}` : plural(keys.length, 'override')}</h2>

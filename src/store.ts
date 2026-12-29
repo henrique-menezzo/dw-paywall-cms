@@ -35,8 +35,11 @@ import {
   type Values,
 } from './data';
 
+import { ctxOf, fromHow, helpSlice, howParam, type HelpSlice } from './help/slice';
+import { topicById } from './help/topics';
+
 export type Draft = { defaults: Values; overrides: Record<string, Values>; tests: Test[]; offers: OfferCard[] };
-export type Route = 'hub' | 'overview' | 'editor';
+export type Route = 'overview' | 'editor' | 'help';
 export type Tab = 'entry' | 'discounts' | 'tests';
 export type Panel = 'offer' | 'paywall' | 'plans' | 'checkout' | 'success';
 export const defaultPanel = (s: Scope): Panel => (s === 'manageMembershipOffer' ? 'offer' : s === 'profile' ? 'plans' : 'paywall');
@@ -285,7 +288,7 @@ export function whenError(w: When): string | null {
 export const scheduledIn = (list: Scheduled[], scope: Scope) => list.filter((x) => Object.keys(x.patch).some((k) => k.startsWith(`${scope}|`)));
 
 // ---------- store ----------
-type State = Draft & {
+export type State = Draft & HelpSlice & {
   published: Draft;
   publishedAt: string;
   publishedBy: string;
@@ -361,10 +364,10 @@ export const params = new URLSearchParams(location.search);
 // Success used to be called Upgrade, and links to it are still around
 const edit = (params.get('edit') === 'upgrade' ? 'success' : params.get('edit')) as Panel;
 function fromHash(): { route: Route; scope: Scope } {
+  if (/^#\/help\b/.test(location.hash)) return { route: 'help', scope: 'default' };
   // links from when it was under Lifecycle Management (/paywall) still open
   const m = location.hash.match(/paywalls?(?:\/([\w]+))?/);
-  if (!m) return { route: 'hub', scope: 'default' };
-  if (!m[1]) return { route: 'overview', scope: 'default' };
+  if (!m?.[1]) return { route: 'overview', scope: 'default' };
   const s = m[1] as Scope;
   return { route: 'editor', scope: s === 'default' || s === 'profile' || initiator(s) ? s : 'default' };
 }
@@ -499,8 +502,12 @@ export const useStore = create<State>((set, getS) => {
     scheduled: [],
     when: defaultWhen(),
 
+    ctx: null,
+    help: fromHow(params.get('how'), (id) => !!topicById(id)),
+    ...helpSlice(set, getS),
+
     go: (route, scope = 'default') => {
-      location.hash = route === 'hub' ? '/lifecycle' : route === 'overview' ? '/lifecycle/paywalls' : `/lifecycle/paywalls/${scope}`;
+      location.hash = route === 'help' ? '/help' : route === 'overview' ? '/lifecycle/paywalls' : `/lifecycle/paywalls/${scope}`;
       window.scrollTo(0, 0);
       const s = getS();
       const viewer = scope === 'manageMembershipOffer' ? 'member' : isMember(s.pv.viewer) && s.scope === 'manageMembershipOffer' ? 'new' : s.pv.viewer;
@@ -781,15 +788,21 @@ export const useStore = create<State>((set, getS) => {
 // a schedule starts and ends on its own while the page is open
 setInterval(() => useStore.getState().runSchedule(), 5000);
 
-window.addEventListener('hashchange', () => {
+const follow = () => {
   const h = fromHash();
   const s = useStore.getState();
   if (h.route !== s.route || h.scope !== s.scope) useStore.setState({ ...h, panel: defaultPanel(h.scope), variant: null, openPlan: null });
-});
+};
+window.addEventListener('hashchange', follow);
+// going back between two addresses that differ in more than the hash only fires this one
+window.addEventListener('popstate', follow);
+
+const titleOf = (s: Pick<State, 'route' | 'scope'>) => (s.route === 'editor' ? `${scopeName(s.scope)} · ${HOME}` : `DW CMS – ${s.route === 'help' ? 'Help Library' : HOME}`);
 
 // keep the URL shareable: every view can be opened straight from a link
 useStore.subscribe((s) => {
-  document.title = s.route === 'editor' ? `${scopeName(s.scope)} · ${HOME}` : `DW CMS – ${HOME}`;
+  s.setCtx(ctxOf(s));
+  document.title = titleOf(s);
   const q = new URLSearchParams();
   if (s.route === 'overview' && s.tab !== 'entry') q.set('tab', s.tab);
   if (s.route === 'overview' && s.tab === 'discounts' && s.codeFilter) q.set('code', s.codeFilter);
@@ -809,6 +822,8 @@ useStore.subscribe((s) => {
     if (s.pv.device !== 'mobile') q.set('device', s.pv.device);
     if (s.pv.theme === 'dark') q.set('theme', 'dark');
   }
+  const how = s.route === 'help' ? null : howParam(s.help);
+  if (how) q.set('how', how);
   if (s.applyFrom) q.set('apply', s.applyFrom);
   if (s.publishOpen) q.set('publish', '1');
   if (s.historyOpen) q.set('history', s.historyOpen);
@@ -949,8 +964,9 @@ export function issues(d: Draft): Issue[] {
   return out;
 }
 
-// the tab title on first load
+// the tab title and the help for this screen, on first load
 {
   const s0 = useStore.getState();
-  document.title = s0.route === 'editor' ? `${scopeName(s0.scope)} · ${HOME}` : `DW CMS – ${HOME}`;
+  document.title = titleOf(s0);
+  s0.setCtx(ctxOf(s0));
 }

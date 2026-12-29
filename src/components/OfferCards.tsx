@@ -34,7 +34,7 @@ function OfferEditor({ o, onBack, many }: { o: OfferCard; onBack: () => void; ma
           </button>
         </div>
       )}
-      <Card title="Offer">
+      <Card title="Offer" help="offer-card">
       <div className="f is-row">
         <span className="f-label">Show this card</span>
         <Toggle on={o.on} set={(on) => e({ on })} name="Show this card" />
@@ -68,7 +68,7 @@ function OfferEditor({ o, onBack, many }: { o: OfferCard; onBack: () => void; ma
         <Toggle on={o.discountBadge} set={(on) => e({ discountBadge: on })} name="Show the discount on the card" />
       </div>
       </Card>
-      <Card title="Image">
+      <Card title="Image" help="offer-image">
       <Plain label="Image">
         <div className="img">
           {o.image ? <img src={src(o.image)} alt={o.alt} /> : <span>16:9, 1920×1080 or larger</span>}
@@ -86,7 +86,7 @@ function OfferEditor({ o, onBack, many }: { o: OfferCard; onBack: () => void; ma
         <input className="i" value={o.alt} placeholder="Alt text: what the image says" aria-label="Alt text" onChange={(ev) => e({ alt: ev.target.value })} />
       </Plain>
       </Card>
-      <Card title="Text">
+      <Card title="Text" help="offer-text">
       <Plain label="Badge">
         <div className="badge-ctl">
           <BadgeColors
@@ -144,7 +144,7 @@ export function OfferCards() {
   const cur = offers.find((o) => o.id === open) ?? (!many ? offers[0] : undefined);
   if (cur) return <OfferEditor o={cur} many={many} onBack={() => setOpen(null)} />;
   return (
-    <Card title="Offer cards">
+    <Card title="Offer cards" help="offer-card">
       <div className="pl-list">
         {offers.map((o) => (
           <div key={o.id} className={cx('pl-row', !o.on && 'is-rest')}>

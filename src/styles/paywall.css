@@ -32,12 +32,11 @@ code {
 }
 
 /* ---------- page ---------- */
+/* the help pushes the page, so what fits follows the page and never the window */
 .pg {
+  container: pg / inline-size;
   max-width: 1500px;
-  padding: 24px 40px 64px;
-}
-.pg .c-crumbs {
-  margin-bottom: 20px;
+  padding: 0 40px 64px;
 }
 .pg-head {
   display: flex;
@@ -200,6 +199,7 @@ code {
 }
 .pg-head .pub-live {
   margin: 0;
+  white-space: nowrap;
   font-size: 14px;
   color: var(--muted);
 }
@@ -1857,24 +1857,37 @@ code {
 
 /* ---------- smaller screens ---------- */
 /* room for the whole preview bar on one line */
-@media (max-width: 1500px) {
+@container pg (max-width: 1165px) {
   .ed {
     grid-template-columns: minmax(0, 1fr) 420px;
   }
 }
 @media (max-width: 1400px) {
   .pg {
-    padding: 24px 28px 56px;
+    padding: 0 28px 56px;
   }
 }
-@media (max-width: 1150px) {
+@container pg (max-width: 1020px) {
+  .ov-row {
+    grid-template-columns: minmax(0, 1.3fr) minmax(0, 0.8fr) minmax(0, 1.7fr) 124px 16px;
+  }
+}
+/* the help is open, or a small window */
+@container pg (max-width: 840px) {
   .ed {
-    grid-template-columns: minmax(0, 1fr) 360px;
-    gap: 20px;
+    grid-template-columns: minmax(0, 1fr) 340px;
+    gap: 16px;
   }
   .ov-row {
-    grid-template-columns: minmax(0, 1.2fr) minmax(0, 0.9fr) minmax(0, 1.2fr) minmax(0, 1fr) 16px;
-    gap: 14px;
+    grid-template-columns: minmax(0, 1.3fr) minmax(0, 0.8fr) minmax(0, 1.1fr) 124px 12px;
+    gap: 12px;
+  }
+  .ov-disc {
+    white-space: normal;
+    overflow-wrap: anywhere;
+  }
+  .pv-bar .seg:not(.is-icons) button {
+    padding-inline: 8px;
   }
 }
 
@@ -1952,7 +1965,11 @@ code {
   fill: #fff;
 }
 
-@media (max-width: 900px) {
+@container pg (max-width: 590px) {
+  .pg-head {
+    flex-wrap: wrap;
+    gap: 12px 24px;
+  }
   .ed {
     grid-template-columns: minmax(0, 1fr);
   }
@@ -2354,7 +2371,7 @@ button.ver:hover {
   color: var(--soft);
   transition: rotate 0.15s;
 }
-[aria-expanded='true'] > svg {
+:is(.ovr-btn, .pm-btn, .c-user-btn)[aria-expanded='true'] > svg {
   rotate: 180deg;
 }
 .ovr-list {
@@ -2818,7 +2835,7 @@ button.hs-v:hover {
   font-size: 13px;
   line-height: 18px;
 }
-@media (max-width: 1250px) {
+@container pg (max-width: 940px) {
   .pub-wrap .ro span {
     display: none;
   }

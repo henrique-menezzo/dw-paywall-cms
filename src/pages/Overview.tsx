@@ -101,7 +101,7 @@ export function Overview() {
         <PublishButton />
       </header>
 
-      <button type="button" className="ov-default ov-row" onClick={() => go('editor', 'default')}>
+      <button type="button" className="ov-default ov-row" data-help="default-settings" onClick={() => go('editor', 'default')}>
         <span className="ov-name">
           <b>Default settings</b>
           <small>Every initiator starts from these</small>
@@ -112,7 +112,7 @@ export function Overview() {
         <Fa icon={faChevronRight} size={12} className="ov-chev" />
       </button>
 
-      <div className="ov-list">
+      <div className="ov-list" data-help="initiators">
         <div className="ov-row is-head">
           <span>Initiator</span>
           <span>Opens as</span>

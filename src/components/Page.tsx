@@ -1,32 +1,11 @@
-import { faAngleRight, faArrowLeft } from '@fortawesome/free-solid-svg-icons';
-import { Fa } from './Icon';
+import { PageBar } from './Shell';
+import { GROUP } from '../menu';
 import { HOME, checkCode, hasOffer, offerName, type Discount, type PlanId, type Scope } from '../data';
 import { get, getPlans, getStr, useStore, type Draft } from '../store';
 
 export function Crumbs({ here }: { here?: string }) {
   const go = useStore((s) => s.go);
-  return (
-    <nav className="c-crumbs">
-      <button type="button" className="c-crumb-back" onClick={() => go(here ? 'overview' : 'hub')} aria-label="Back">
-        <Fa icon={faArrowLeft} size={20} />
-      </button>
-      <button type="button" className="c-crumb" onClick={() => go('hub')}>
-        Lifecycle
-      </button>
-      <Fa icon={faAngleRight} size={15} className="c-crumb-sep" />
-      {here ? (
-        <>
-          <button type="button" className="c-crumb" onClick={() => go('overview')}>
-            {HOME}
-          </button>
-          <Fa icon={faAngleRight} size={15} className="c-crumb-sep" />
-          <span className="c-crumb-here">{here}</span>
-        </>
-      ) : (
-        <span className="c-crumb-here">{HOME}</span>
-      )}
-    </nav>
-  );
+  return <PageBar crumbs={here ? [{ label: GROUP }, { label: HOME, to: '/lifecycle/paywalls', go: () => go('overview') }, { label: here }] : [{ label: GROUP }, { label: HOME }]} />;
 }
 
 // the discounts on a scope, one entry per code and %

@@ -124,7 +124,7 @@ export function Field({ k, label, hint, children }: { k: string; label: string; 
   const s = useSetting(k);
   const id = useId();
   return (
-    <div className={cx('f', s.mine && 'is-changed', s.variant && 'in-variant')} data-key={k}>
+    <div className={cx('f', s.mine && 'is-changed', s.variant && 'in-variant')} data-key={k} data-help={k}>
       <div className="f-head">
         <label className="f-label" htmlFor={id}>
           {label}
@@ -140,9 +140,10 @@ export function Field({ k, label, hint, children }: { k: string; label: string; 
 }
 
 // one white card per kind of thing: settings, text, plans, layout
-export function Card({ title, aside, children, className }: { title?: ReactNode; aside?: ReactNode; children: ReactNode; className?: string }) {
+// help = its name for the guides, which can point at it
+export function Card({ title, aside, children, className, help }: { title?: ReactNode; aside?: ReactNode; children: ReactNode; className?: string; help?: string }) {
   return (
-    <section className={cx('card', className)}>
+    <section className={cx('card', className)} data-help={help}>
       {(title || aside) && (
         <header className="card-h">
           {title && <h3>{title}</h3>}

@@ -77,15 +77,6 @@ export const scopeName = (s: Scope) => (s === 'default' ? 'Default' : s === 'pro
 
 // ---------- where it sits in the CMS ----------
 export const HOME = 'Paywalls & Checkout';
-export const LIFECYCLE: { title: string; desc: string; live?: boolean }[] = [
-  { title: 'Dynamic Benefits', desc: 'Manage paywall plan cards and benefits by platform.' },
-  { title: 'Lifecycle Management', desc: 'Manage lifecycle renewal and reactivation offers.' },
-  { title: 'Promo Items', desc: 'Manage promo items for promotion carousels.' },
-  { title: 'Newsletters', desc: 'Configure newsletters and send campaigns.' },
-  { title: 'Membership CTAs', desc: 'Manage the in-article membership CTA campaigns editors place in WordPress articles.' },
-  { title: 'Notification Preferences', desc: 'Edit the sections, hosts and toggles on the email and push preference centers.' },
-  { title: HOME, desc: 'Manage the paywalls, plans, discounts and checkout people see on the web.', live: true },
-];
 
 // ---------- settings ----------
 // One flat key per setting. Plan settings are plan.<id>.<field>.
