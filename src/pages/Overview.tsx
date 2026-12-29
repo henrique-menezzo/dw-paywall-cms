@@ -5,7 +5,7 @@ import { Crumbs, liveDiscounts } from '../components/Page';
 import { OverrideList, plural } from '../components/Overrides';
 import { PublishButton } from '../components/Publish';
 import { cx } from '../components/Setting';
-import { AB, INITIATORS, LAYOUT_NAMES, scopeName, type Layout, type Scope } from '../data';
+import { AB, HOME, INITIATORS, LAYOUT_NAMES, scopeName, type Layout, type Scope } from '../data';
 import { seeChange } from '../focus';
 import { changedKeys, dayTime, get, scheduledIn, testFor, useDraft, useStore, type Draft } from '../store';
 
@@ -43,7 +43,7 @@ function Row({ scope }: { scope: Scope }) {
       <div className="ov-row">
         <span className="ov-name">
           <a
-            href={`#/lifecycle-management/paywall/${scope}`}
+            href={`#/lifecycle/paywalls/${scope}`}
             onClick={(e) => {
               // a plain click stays in the page; cmd-click opens a new tab
               if (e.metaKey || e.ctrlKey || e.shiftKey || e.button !== 0) return;
@@ -95,7 +95,7 @@ export function Overview() {
       <Crumbs />
       <header className="pg-head">
         <div>
-          <h1>Paywall &amp; Checkout</h1>
+          <h1>{HOME}</h1>
           <p>What people see when they hit a paywall on the web.</p>
         </div>
         <PublishButton />

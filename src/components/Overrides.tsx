@@ -1,9 +1,20 @@
 import { cx, useCanEdit, useDark } from './Setting';
-import { fieldLabel, type Scope } from '../data';
+import { fieldLabel, initiator, type Scope } from '../data';
 import { get, parentValue, show, useDraft, useStore } from '../store';
 import { ALL, openField, seeChange } from '../focus';
 
 export const plural = (n: number, word: string) => `${n} ${n === 1 ? word : `${word}s`}`;
+
+function ApplyButton({ scope }: { scope: Scope }) {
+  const from = initiator(scope)?.id;
+  const setApplyFrom = useStore((s) => s.setApplyFrom);
+  if (!from) return null;
+  return (
+    <button type="button" className="link" onClick={() => setApplyFrom(from)}>
+      Apply to other initiators
+    </button>
+  );
+}
 
 // what each one changes: the default crossed out, then the value used here
 export function OverrideList({ scope, keys, v = null, onPick, onReset }: { scope: Scope; keys: string[]; v?: string | null; onPick: (k: string) => void; onReset: (k: string) => void }) {
@@ -26,6 +37,11 @@ export function OverrideList({ scope, keys, v = null, onPick, onReset }: { scope
           )}
         </li>
       ))}
+      {canEdit && initiator(scope) && (
+        <li className="ovr-foot">
+          <ApplyButton scope={scope} />
+        </li>
+      )}
     </ul>
   );
 }
@@ -90,10 +106,15 @@ export function OverridesCard({ scope, keys, v, vName }: { scope: Scope; keys: s
           );
         })}
       </ul>
-      {canEdit && all && (
-        <button type="button" className="link is-quiet ovr-all" onClick={resetAll}>
-          Reset all
-        </button>
+      {canEdit && (all || (!v && initiator(scope))) && (
+        <footer className="ovr-foot">
+          {!v && <ApplyButton scope={scope} />}
+          {all && (
+            <button type="button" className="link is-quiet" onClick={resetAll}>
+              Reset all
+            </button>
+          )}
+        </footer>
       )}
     </section>
   );

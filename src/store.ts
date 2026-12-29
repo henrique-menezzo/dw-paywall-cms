@@ -18,6 +18,7 @@ import {
   plan,
   profileAllows,
   scopeName,
+  HOME,
   SAVED_FIELDS,
   SEED_SAVED,
   type BadgeStyle,
@@ -173,6 +174,21 @@ export function changedKeys(d: Draft, scope: Scope, v: string | null = null): st
 // initiators that change this default key
 export const overriddenIn = (d: Draft, key: string) => INITIATORS.filter((i) => key in (d.overrides[i.id] ?? {})).map((i) => i.id);
 
+// ---------- the same overrides on another initiator ----------
+// On Manage Membership everyone already has a plan, so what only subscribers see isn't there
+const usedOn = (scope: Scope, k: string) => scope !== 'manageMembershipOffer' || !(k === 'paywall.title' || k === 'checkout.freeMember' || k === 'checkout.success' || k.startsWith('upgrade.offer'));
+// used: the ones that exist there. changes: the ones that would change something. replaces: the ones it already
+// sets its own way. hidden: plans they're about that it doesn't show
+export function applyEffect(d: Draft, from: Scope, keys: string[], to: Scope) {
+  const src = d.overrides[from] ?? {};
+  const own = d.overrides[to] ?? {};
+  const used = keys.filter((k) => usedOn(to, k));
+  const changes = used.filter((k) => !same(own[k], src[k]) && !same(get(d, to, k), src[k]));
+  const plans = (used.includes('plans.list') ? src['plans.list'] : getPlans(d, to)) as PlanId[];
+  const hidden = [...new Set(changes.map((k) => k.match(/^plan\.(\w+)\./)?.[1] as PlanId | undefined))].filter((id): id is PlanId => !!id && !plans.includes(id));
+  return { used, changes, replaces: changes.filter((k) => k in own), hidden: hidden.map((id) => plan(id).name) };
+}
+
 // ---------- scheduled changes ----------
 // A schedule keeps only what it changes, with the value before and after, so it can go live on a date and come back on another.
 type Patch = Record<string, { from: unknown; to: unknown }>;
@@ -285,6 +301,7 @@ type State = Draft & {
   pv: Pv;
   publishOpen: boolean;
   testOpen: boolean;
+  applyFrom: InitiatorId | null; // the initiator whose overrides are being applied to others
   toast: string | null;
   undo: Undo | null;
   codeFilter: string;
@@ -309,6 +326,8 @@ type State = Draft & {
   addOffer: () => void;
   removeOffer: (id: string) => void;
   resetIn: (scope: Scope, keys: string[]) => void;
+  setApplyFrom: (id: InitiatorId | null) => void;
+  applyOverrides: (from: InitiatorId, keys: string[], to: InitiatorId[]) => void;
   putPlan: (id: PlanId, from: SavedPlan | 'plain' | null) => void;
   savePlan: (id: PlanId) => void;
   forgetPlan: (id: string) => void;
@@ -342,7 +361,8 @@ export const params = new URLSearchParams(location.search);
 // Success used to be called Upgrade, and links to it are still around
 const edit = (params.get('edit') === 'upgrade' ? 'success' : params.get('edit')) as Panel;
 function fromHash(): { route: Route; scope: Scope } {
-  const m = location.hash.match(/paywall(?:\/([\w]+))?/);
+  // links from when it was under Lifecycle Management (/paywall) still open
+  const m = location.hash.match(/paywalls?(?:\/([\w]+))?/);
   if (!m) return { route: 'hub', scope: 'default' };
   if (!m[1]) return { route: 'overview', scope: 'default' };
   const s = m[1] as Scope;
@@ -471,6 +491,7 @@ export const useStore = create<State>((set, getS) => {
     },
     publishOpen: params.get('publish') === '1',
     testOpen: params.get('test') === '1',
+    applyFrom: (initiator(params.get('apply') ?? '')?.id ?? null) as InitiatorId | null,
     toast: null,
     undo: null,
     codeFilter: params.get('code') ?? '',
@@ -479,13 +500,13 @@ export const useStore = create<State>((set, getS) => {
     when: defaultWhen(),
 
     go: (route, scope = 'default') => {
-      location.hash = route === 'hub' ? '/lifecycle-management' : route === 'overview' ? '/lifecycle-management/paywall' : `/lifecycle-management/paywall/${scope}`;
+      location.hash = route === 'hub' ? '/lifecycle' : route === 'overview' ? '/lifecycle/paywalls' : `/lifecycle/paywalls/${scope}`;
       window.scrollTo(0, 0);
       const s = getS();
       const viewer = scope === 'manageMembershipOffer' ? 'member' : isMember(s.pv.viewer) && s.scope === 'manageMembershipOffer' ? 'new' : s.pv.viewer;
       const cur = scope === 'manageMembershipOffer' && s.pv.cur === 'all_access' ? 'insider' : s.pv.cur;
       const panel = scope !== 'manageMembershipOffer' && s.route === 'editor' && panelsFor(scope).includes(s.panel) && s.panel !== 'offer' ? s.panel : defaultPanel(scope);
-      set({ route, scope, panel, variant: null, openPlan: null, testOpen: false, pv: { ...s.pv, viewer, cur, step: 0, compare: false, full: false, diff: null } });
+      set({ route, scope, panel, variant: null, openPlan: null, testOpen: false, applyFrom: null, pv: { ...s.pv, viewer, cur, step: 0, compare: false, full: false, diff: null } });
       // focus follows the place you're on
       if (route === 'editor') requestAnimationFrame(() => document.getElementById('page-title')?.focus({ preventScroll: true }));
     },
@@ -525,6 +546,16 @@ export const useStore = create<State>((set, getS) => {
         const o = { ...(s.overrides[scope] ?? {}) };
         keys.forEach((k) => delete o[k]);
         return { overrides: { ...s.overrides, [scope]: o }, undo: clone(draftOf(s)), toast: keys.length === 1 ? `${fieldLabel(keys[0])} on ${scopeName(scope)} is back to Default.` : `${keys.length} overrides reset.` };
+      }),
+    setApplyFrom: (applyFrom) => set({ applyFrom }),
+    applyOverrides: (from, keys, to) =>
+      set((s) => {
+        if (!s.canEdit) return {};
+        const d = draftOf(s);
+        const overrides = { ...s.overrides };
+        for (const t of to) overrides[t] = { ...overrides[t], ...Object.fromEntries(applyEffect(d, from, keys, t).changes.map((k) => [k, clone(s.overrides[from][k])])) };
+        const what = keys.length === 1 ? fieldLabel(keys[0]) : `${keys.length} overrides`;
+        return { overrides, undo: clone(d), toast: `${what} applied to ${to.length === 1 ? scopeName(to[0]) : `${to.length} initiators`}. Publish to make ${keys.length === 1 ? 'it' : 'them'} live.` };
       }),
     // puts a plan on the paywall. null = as it was here, plain = the regular one, or one of the saved plans
     putPlan: (id, from) => {
@@ -685,7 +716,7 @@ export const useStore = create<State>((set, getS) => {
         };
       }),
     discard: () => set((s) => ({ ...clone(s.published), undo: clone(draftOf(s)), publishOpen: false, variant: null, toast: 'Changes discarded.' })),
-    setCanEdit: (canEdit) => set({ canEdit, testOpen: false }),
+    setCanEdit: (canEdit) => set({ canEdit, testOpen: false, applyFrom: null }),
     setWhen: (w) => set((s) => ({ when: { ...s.when, ...w } })),
     schedule: () =>
       set((s) => {
@@ -758,7 +789,7 @@ window.addEventListener('hashchange', () => {
 
 // keep the URL shareable: every view can be opened straight from a link
 useStore.subscribe((s) => {
-  document.title = s.route === 'editor' ? `${scopeName(s.scope)} · Paywall & Checkout` : 'DW CMS – Paywall & Checkout';
+  document.title = s.route === 'editor' ? `${scopeName(s.scope)} · ${HOME}` : `DW CMS – ${HOME}`;
   const q = new URLSearchParams();
   if (s.route === 'overview' && s.tab !== 'entry') q.set('tab', s.tab);
   if (s.route === 'overview' && s.tab === 'discounts' && s.codeFilter) q.set('code', s.codeFilter);
@@ -778,6 +809,7 @@ useStore.subscribe((s) => {
     if (s.pv.device !== 'mobile') q.set('device', s.pv.device);
     if (s.pv.theme === 'dark') q.set('theme', 'dark');
   }
+  if (s.applyFrom) q.set('apply', s.applyFrom);
   if (s.publishOpen) q.set('publish', '1');
   if (s.historyOpen) q.set('history', s.historyOpen);
   if (!s.canEdit) q.set('access', 'view');
@@ -920,5 +952,5 @@ export function issues(d: Draft): Issue[] {
 // the tab title on first load
 {
   const s0 = useStore.getState();
-  document.title = s0.route === 'editor' ? `${scopeName(s0.scope)} · Paywall & Checkout` : 'DW CMS – Paywall & Checkout';
+  document.title = s0.route === 'editor' ? `${scopeName(s0.scope)} · ${HOME}` : `DW CMS – ${HOME}`;
 }

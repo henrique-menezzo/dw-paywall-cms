@@ -1,7 +1,8 @@
 import { useEffect, useRef, useState, type ReactNode } from 'react';
-import { faChevronDown, faChevronLeft, faChevronRight, faHouse, faScrewdriverWrench } from '@fortawesome/free-solid-svg-icons';
-import { faStar } from '@fortawesome/free-regular-svg-icons';
-import { Fa, Logo, faBillboard } from './Icon';
+import { faChevronDown, faChevronLeft, faChevronRight, faHouse } from '@fortawesome/free-solid-svg-icons';
+import { Fa, Logo, faRotateLight, faStarLight, faToolsLight, faVideoLight } from './Icon';
+import { cx } from './Setting';
+import { LIFECYCLE } from '../data';
 import { useStore } from '../store';
 
 // the name in the top bar opens a small menu, so the prototype can be seen with each kind of access
@@ -49,44 +50,63 @@ function UserMenu() {
 
 export function Shell({ children }: { children: ReactNode }) {
   const go = useStore((s) => s.go);
+  // the Lifecycle page is one of the tabs of Home, so both are marked there. Inside a section, its pages are listed
+  const hub = useStore((s) => s.route === 'hub');
+  const more = !hub && <Fa icon={faChevronRight} size={12} className="c-side-chev" />;
   return (
     <div className="c-app">
       <nav className="c-top">
-        <a className="c-top-logo" href="#/lifecycle-management" onClick={() => go('hub')} aria-label="DailyWire CMS">
+        <a className="c-top-logo" href="#/lifecycle" onClick={() => go('hub')} aria-label="DailyWire CMS">
           <Logo />
         </a>
         <UserMenu />
       </nav>
       <aside className="c-side">
         <div className="c-side-list">
-          <a className="c-side-row">
-            <Fa icon={faHouse} size={20} className="c-side-ico" />
+          <a className={cx('c-side-row', hub && 'is-open')}>
+            <Fa icon={faHouse} size={16} className="c-side-ico" />
             <span>Home</span>
           </a>
           <hr />
           <a className="c-side-row">
-            <Fa icon={faStar} size={20} className="c-side-ico is-star" />
+            <Fa icon={faStarLight} size={16} className="c-side-ico is-star" />
             <span>Favorites</span>
-            <Fa icon={faChevronRight} size={12} className="c-side-chev" />
-          </a>
-          <hr />
-          <button className="c-side-row is-open">
-            <Fa icon={faBillboard} size={20} className="c-side-ico" />
-            <span>Ads and Lifecycle</span>
-            <Fa icon={faChevronDown} size={12} className="c-side-chev" />
-          </button>
-          <a className="c-side-sub" href="#/lifecycle-management" onClick={() => go('hub')}>
-            Lifecycle Management
+            {more}
           </a>
           <hr />
           <a className="c-side-row">
-            <Fa icon={faScrewdriverWrench} size={20} className="c-side-ico" />
+            <Fa icon={faVideoLight} size={16} className="c-side-ico" />
+            <span>Content</span>
+            {more}
+          </a>
+          <button type="button" className="c-side-row is-open" onClick={() => go('hub')}>
+            <Fa icon={faRotateLight} size={16} className="c-side-ico" />
+            <span>Lifecycle</span>
+            {!hub && <Fa icon={faChevronDown} size={12} className="c-side-chev" />}
+          </button>
+          {!hub && (
+            <div className="c-side-subs">
+              {LIFECYCLE.map((t) =>
+                t.live ? (
+                  <a key={t.title} className="c-side-sub is-on" href="#/lifecycle/paywalls" onClick={() => go('overview')}>
+                    {t.title}
+                  </a>
+                ) : (
+                  <a key={t.title} className="c-side-sub">
+                    {t.title}
+                  </a>
+                ),
+              )}
+            </div>
+          )}
+          <a className="c-side-row">
+            <Fa icon={faToolsLight} size={16} className="c-side-ico" />
             <span>CMS Config</span>
-            <Fa icon={faChevronRight} size={12} className="c-side-chev" />
+            {more}
           </a>
         </div>
         <button className="c-side-collapse">
-          <Fa icon={faChevronLeft} size={16} />
+          <Fa icon={faChevronLeft} size={14} />
           <span>Collapse</span>
         </button>
       </aside>

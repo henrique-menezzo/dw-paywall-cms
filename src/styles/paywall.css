@@ -1644,6 +1644,118 @@ code {
   gap: 12px;
   padding-top: 4px;
 }
+/* ---------- apply overrides to other initiators ---------- */
+.md-box.ap {
+  width: min(820px, calc(100vw - 32px));
+  overflow: hidden;
+}
+.ap-cols {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 24px;
+  min-height: 0;
+  margin: 0 -12px;
+}
+.ap-col {
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+}
+.ap-col header {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 0 12px 8px;
+}
+.ap-col h4 {
+  font-size: 15px;
+  line-height: 20px;
+  font-weight: 700;
+}
+.ap-col header .link {
+  font-size: 13px;
+}
+/* a soft edge shows there's more to scroll to */
+.ap-col ul {
+  overflow-y: auto;
+  background:
+    linear-gradient(#fff 30%, transparent) top / 100% 36px,
+    linear-gradient(transparent, #fff 70%) bottom / 100% 36px,
+    linear-gradient(rgba(0, 0, 0, 0.12), transparent) top / 100% 10px,
+    linear-gradient(transparent, rgba(0, 0, 0, 0.12)) bottom / 100% 10px;
+  background-repeat: no-repeat;
+  background-attachment: local, local, scroll, scroll;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.tick {
+  display: flex;
+  align-items: baseline;
+  gap: 12px;
+  padding: 9px 12px;
+  border-radius: 9px;
+  font-size: 14px;
+  line-height: 20px;
+  cursor: pointer;
+}
+.tick:hover {
+  background: rgba(0, 0, 0, 0.045);
+}
+.tick.is-off {
+  cursor: default;
+  background: none;
+}
+.tick input {
+  flex-shrink: 0;
+  width: 18px;
+  height: 18px;
+  margin: 1px 0;
+  align-self: flex-start;
+  accent-color: var(--chg);
+  cursor: inherit;
+}
+.tick b {
+  flex-shrink: 0;
+  font-weight: 600;
+  color: var(--ink);
+}
+.tick.is-off b {
+  color: var(--soft);
+}
+.tick small {
+  flex: 1;
+  min-width: 0;
+  text-align: right;
+  font-size: 13px;
+  line-height: 18px;
+  color: var(--muted);
+  overflow-wrap: anywhere;
+}
+.ap .md-foot {
+  justify-content: flex-end;
+}
+.ap-note {
+  margin-right: auto;
+  font-size: 13px;
+  color: var(--muted);
+}
+@media (max-width: 720px) {
+  .md-box.ap {
+    overflow: auto;
+  }
+  .ap-cols {
+    flex-shrink: 0;
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .ap-col ul {
+    overflow: visible;
+  }
+  .ap .md-foot {
+    flex-wrap: wrap;
+  }
+}
 .split-bar {
   display: flex;
   gap: 2px;
@@ -2282,8 +2394,18 @@ button.ver:hover {
 .ovr-go s {
   color: var(--soft);
 }
-.ovr-all {
-  margin: 6px 14px 6px;
+.ovr-foot {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+  padding: 8px 14px 6px;
+}
+.ovr-list li.ovr-foot {
+  padding: 8px 14px;
+}
+.ovr-list li.ovr-foot:hover {
+  background: none;
 }
 .ov-item .ovr-list {
   padding: 6px;
