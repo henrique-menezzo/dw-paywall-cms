@@ -1,11 +1,11 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { LAYOUT_NAMES, scopeName, type Layout, type PlanId, type Scope } from '../data';
-import { changes, get, getPlans, isMember, placeChanges, same, shortDate, testFor, useDraft, useStore, versionsOf, viewerOn, type Change, type Draft, type Viewer } from '../store';
-import { memberOn, whereItShows } from '../focus';
+import { changes, get, getPlans, isMember, placeChanges, same, shortDate, testFor, useDraft, useStore, versionsOf, viewerOn, type Change, type Draft, type Person, type Viewer } from '../store';
+import { memberOn, whereItShows, whoSees } from '../focus';
 import { resolveCfg, stepAt, stepsFor } from '../preview/resolve';
 import { diffKeys, pickedFirst } from '../preview/spots';
 import { Pane, type Side } from './Pane';
-import { Bar, Steps, Who, cardOn } from './PreviewPanel';
+import { Bar, Steps, Who, cardOn, within } from './PreviewPanel';
 import { plural } from './Overrides';
 import { cx, useCanEdit, useModal } from './Setting';
 
@@ -149,9 +149,15 @@ export function History({ id }: { id: string }) {
 }
 
 // ---------- the two previews ----------
+const pick = (): Person => {
+  const { back, viewer, cur } = useStore.getState().pv;
+  return back ?? { viewer, cur };
+};
 function Sides({ at, cur, list, a, b, title, back, onClose, children }: { at: Scope; cur?: Change; list: Change[]; a: Side; b: Side; title: string; back: string; onClose: () => void; children: React.ReactNode }) {
   const scope: Scope = cur?.place ?? at;
-  const [view, setView] = useState<{ viewer: Viewer; cur: PlanId; screen: string }>({ viewer: 'new', cur: 'insider', screen: 'Paywall' });
+  const [view, setView] = useState<{ viewer: Viewer; cur: PlanId; screen: string }>(() => ({ ...pick(), screen: 'Paywall' }));
+  // who you picked. A change they don't see borrows someone else, and the next one goes back to them
+  const you = useRef<Person>(pick());
   const test = cur?.scope === 'tests';
   const device = useStore((s) => s.pv.device);
   const sides = [a, b].map((s) => {
@@ -167,8 +173,8 @@ function Sides({ at, cur, list, a, b, title, back, onClose, children }: { at: Sc
     if (!cur) return;
     const offer = cur.scope === 'offers';
     const key = cur.key ?? (test ? [...diffKeys(sides[0].d, sides[1].d, scope, sides[0].v, sides[1].v)][0] : undefined);
-    const want = offer ? { step: 'Offer card' } : key ? whereItShows(key, viewer, sides[1].d, scope, sides[1].v) : {};
-    setView((x) => ({ ...x, viewer: ('viewer' in want && want.viewer) || x.viewer, screen: want.step ?? 'Paywall' }));
+    const want = offer || !key ? { ...you.current, step: offer ? 'Offer card' : undefined } : whoSees(key, you.current, sides[1].d, scope, sides[1].v);
+    setView({ viewer: want.viewer, cur: want.cur, screen: want.step ?? 'Paywall' });
   }, [id]); // eslint-disable-line react-hooks/exhaustive-deps
 
   // screens are matched by name: a pop-up and a drawer don't have the same ones
@@ -187,7 +193,10 @@ function Sides({ at, cur, list, a, b, title, back, onClose, children }: { at: Sc
   return (
     <>
       <Bar title={title} back={back} onClose={onClose}>
-        <Who scope={scope} viewer={viewer} cur={plan} set={(x) => setView((y) => ({ ...y, ...x, screen: cardOn(viewer, x.viewer) || (x.viewer && y.screen === 'Add card') ? 'Checkout' : y.screen }))} />
+        <Who scope={scope} viewer={viewer} cur={plan} popup={sides.some((s) => get(s.d, scope, 'paywall.layout', s.v) === 'modal')} set={(x) => {
+          you.current = { viewer: x.viewer ?? viewer, cur: x.cur ?? plan };
+          setView((y) => ({ ...y, ...x, screen: cardOn(viewer, x.viewer) || (x.viewer && y.screen === 'Add card') ? 'Checkout' : y.screen }));
+        }} />
       </Bar>
       <div className="hs-body">
         {children}
@@ -202,7 +211,7 @@ function Sides({ at, cur, list, a, b, title, back, onClose, children }: { at: Sc
                 viewer={viewer}
                 cur={plan}
                 step={Math.max(0, stepAt(steps[i], base[on]))}
-                onStep={(n) => setView((x) => ({ ...x, screen: steps[i][n] }))}
+                onStep={(n) => within(n, steps[i]) && setView((x) => ({ ...x, screen: steps[i][n] }))}
                 keys={keys}
                 plans={[...lists[i].filter((p) => !lists[1 - i].includes(p)), ...pickedFirst(keys, s.cfg, viewer, plan)]}
                 offers={offers ? s.d.offers.filter((o) => !same(o, sides[1 - i].d.offers.find((y) => y.id === o.id))).map((o) => o.id) : []}

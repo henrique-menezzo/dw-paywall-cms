@@ -1,11 +1,11 @@
 import { useEffect, useRef, useState, type DragEvent, type ReactNode } from 'react';
 import { faArrowLeft, faBookmark, faCheck, faChevronDown, faChevronRight, faGripVertical, faLock, faPlus, faXmark } from '@fortawesome/free-solid-svg-icons';
 import { Fa } from './Icon';
-import { PLANS, hasOffer, offerName, plan, type Badge, type Discount, type Display, type PlanId, type SavedPlan } from '../data';
+import { PLANS, PRICES, canChange, hasOffer, offerFor, offerName, plan, type Badge, type Discount, type Display, type PlanId, type SavedPlan } from '../data';
 import { badgeColor, changedKeys, isMember, planNow, same, testFor, useDraft, useStore, viewerOn } from '../store';
-import { planView } from '../preview/resolve';
+import { forMember, planView, type PlanView } from '../preview/resolve';
 import { money, price, type Price } from '../price';
-import { ActualCtl, BadgeCtl, Card, DiscountCtl, DisplayCtl, Field, Mark, Text, Toggle, cx, useCanEdit, useDark, useSetting } from './Setting';
+import { BadgeCtl, Card, DiscountCtl, DisplayCtl, Field, Mark, Text, Toggle, cx, useCanEdit, useDark, useSetting } from './Setting';
 
 function useV() {
   const d = useDraft();
@@ -14,30 +14,60 @@ function useV() {
   const t = scope !== 'default' && scope !== 'profile' ? testFor(d, scope) : undefined;
   return { d, scope, v: t && variant && variant !== 'a' ? variant : null };
 }
+// what a plan costs depends on who's looking, so the list says the same as the preview
+function useSeen() {
+  const scope = useStore((s) => s.scope);
+  const pv = useStore((s) => s.pv);
+  const member = isMember(viewerOn(scope, pv.viewer));
+  // their price is an upgrade offer, which isn't a discount someone gives here
+  const off = (x: PlanView) => x.discount && (member ? 'Upgrade offer' : offerName(x.discount));
+  return { seen: (x: PlanView) => (member ? forMember(x, pv.cur) : x), off };
+}
+// With a member in the preview, the editor only has what they can move up to: the plan they have and the ones below it
+// aren't on their paywall. Profile is the exception, since Manage Membership lists every plan
+function useCanGet() {
+  const scope = useStore((s) => s.scope);
+  const pv = useStore((s) => s.pv);
+  const member = scope !== 'profile' && isMember(viewerOn(scope, pv.viewer));
+  return { member, cur: pv.cur, canGet: (id: PlanId) => !member || plan(id).rank > plan(pv.cur).rank };
+}
 
 // what's on the card besides the name and the price, in a few words. The full text is in the preview and one click away
 const cap = (x: string) => x[0].toUpperCase() + x.slice(1);
-function extras(pv: ReturnType<typeof planView>, dark: boolean) {
+function extras(pv: PlanView, dark: boolean, off?: string) {
   const badge = pv.badge.style !== 'none' && !!pv.badge.text;
-  const offer = hasOffer(pv.discount) ? offerName(pv.discount!) : '';
-  const both = badge && !!offer && pv.discountBadge;
   return {
     color: badge ? pv.badge.style : null,
-    text: [both ? '2 badges' : badge ? `${cap(badgeColor(pv.badge.style, dark))} badge` : '', offer].filter(Boolean).join(' · '),
-    full: [badge && pv.badge.text, pv.discountBadge && offer.toUpperCase()].filter(Boolean).join(', ') || undefined,
+    text: [badge && `${cap(badgeColor(pv.badge.style, dark))} badge`, off].filter(Boolean).join(' · '),
+    full: badge ? pv.badge.text : undefined,
   };
 }
 
-function PlanRow({ id, i, drag, onOpen, onRemove }: { id: PlanId; i?: number; drag?: Record<string, unknown>; onOpen: () => void; onRemove?: () => void }) {
+function PlanRow({ id, onStep, drag, onOpen, onRemove }: { id: PlanId; onStep?: (by: number) => void; drag?: Record<string, unknown>; onOpen: () => void; onRemove?: () => void }) {
   const { d, scope, v } = useV();
-  const pv = planView(d, scope, id, v);
+  const { seen, off } = useSeen();
+  const pv = seen(planView(d, scope, id, v));
   const n = changedKeys(d, scope, v).filter((k) => k.startsWith(`plan.${id}.`)).length;
   const dark = useDark();
-  const x = extras(pv, dark);
+  const x = extras(pv, dark, off(pv));
   return (
     <div className="pl-row" {...drag}>
-      {i !== undefined && (
-        <span className="pl-grip" title="Drag to reorder">
+      {onStep && (
+        // dragging needs a mouse, so the handle also takes the arrow keys
+        <span
+          className="pl-grip"
+          title="Drag to reorder"
+          role="button"
+          tabIndex={0}
+          aria-label={`Reorder ${pv.title} with the up and down arrows`}
+          onKeyDown={(e) => {
+            if (e.key !== 'ArrowUp' && e.key !== 'ArrowDown') return;
+            e.preventDefault();
+            const me = e.currentTarget;
+            onStep(e.key === 'ArrowUp' ? -1 : 1);
+            requestAnimationFrame(() => me.focus());
+          }}
+        >
           <Fa icon={faGripVertical} size={12} />
         </span>
       )}
@@ -69,14 +99,13 @@ function PlanRow({ id, i, drag, onOpen, onRemove }: { id: PlanId; i?: number; dr
   );
 }
 
-// Every plan that can go on this paywall: the regular ones, then the saved ones with their own text and price.
+// Every plan that can go on this paywall: the regular ones, then the saved ones with their own text and discount.
 // A plan is on a paywall once, so a second version of it takes the place of the first.
 function AddPlan({ list }: { list: PlanId[] }) {
   const { d, scope, v } = useV();
   const variant = useStore((s) => s.variant);
   const saved = useStore((s) => s.saved);
   const put = useStore((s) => s.putPlan);
-  const forget = useStore((s) => s.forgetPlan);
   const [open, setOpen] = useState(false);
   const ref = useRef<HTMLDivElement>(null);
   const btn = useRef<HTMLButtonElement>(null);
@@ -92,37 +121,43 @@ function AddPlan({ list }: { list: PlanId[] }) {
 
   const profile = scope === 'profile';
   const changed = changedKeys(d, scope, v);
-  // which plan it is when the title doesn't say it, the offer, and what it takes the place of
-  const line = (id: PlanId, title: string, offer: Discount, on: boolean) => {
-    const now = planView(d, scope, id, v);
-    const sameName = now.title === title && hasOffer(now.discount) ? ` ${offerName(now.discount)}` : '';
-    return [!on && !title.includes(plan(id).name) && plan(id).name, hasOffer(offer) && offerName(offer), on && `Replaces ${now.title}${sameName}`].filter(Boolean).join(' · ');
+  const { seen, off } = useSeen();
+  const { member, canGet } = useCanGet();
+  // which plan it is when the title doesn't say it, what's off, and what it takes the place of
+  const line = (x: PlanView, on: boolean) => {
+    const now = seen(planView(d, scope, x.id, v));
+    const sameName = now.title === x.title && now.discount && !member ? ` ${offerName(now.discount)}` : '';
+    return [!on && !x.title.includes(plan(x.id).name) && plan(x.id).name, off(x), on && `Replaces ${now.title}${sameName}`].filter(Boolean).join(' · ');
   };
 
-  type Row = { key: string; title: string; small: string; p: Price; here?: boolean; go: () => void; del?: () => void };
+  type Row = { key: string; title: string; small: string; p: Price; go: () => void };
   const regular: Row[] = PLANS.flatMap(({ id }) => {
     const on = list.includes(id);
+    if (!canGet(id)) return [];
     if (on && (profile || !changed.some((k) => k.startsWith(`plan.${id}.`)))) return [];
     const plain = v ? d : { ...d, overrides: { ...d.overrides, [scope]: {} } };
-    const x = on ? planView(plain, scope, id, null) : planView(d, scope, id, v);
-    return [{ key: id, title: x.title, small: line(id, x.title, x.discount, on), p: x.p, go: () => put(id, on ? 'plain' : null) }];
+    const x = seen(on ? planView(plain, scope, id, null) : planView(d, scope, id, v));
+    return [{ key: id, title: x.title, small: line(x, on), p: x.p, go: () => put(id, on ? 'plain' : null) }];
   });
-  const kept: Row[] = (profile ? [] : saved).map((x: SavedPlan) => {
+  // the one that's already here isn't something to add
+  const kept: Row[] = (profile ? [] : saved).flatMap((x: SavedPlan) => {
+    if (!canGet(x.base)) return [];
     const title = (x.values.title as string) || plan(x.base).name;
-    const discount = x.values.discount as Discount;
+    const display = (x.values.display as Display) ?? 'whole';
+    const set = x.values.discount as Discount | null;
+    const discount = hasOffer(set) ? set : undefined;
+    const view = seen({ ...planView(d, scope, x.base, v), title, display, discount, p: price({ id: x.base, display, discount }) });
     const on = list.includes(x.base);
-    const here = on && same(x.values, planNow({ ...d, scope, variant }, x.base).values);
-    return {
+    if (on && same(x.values, planNow({ ...d, scope, variant }, x.base).values)) return [];
+    return [{
       key: x.id,
       title,
-      small: here ? 'On this paywall' : line(x.base, title, discount, on),
-      p: price({ id: x.base, actual: x.values.actual as number | null, display: x.values.display as Display, discount }),
-      here,
+      small: line(view, on),
+      p: view.p,
       go: () => put(x.base, x),
-      del: () => forget(x.id),
-    };
+    }];
   });
-  if (!regular.length && profile) return null;
+  if (!regular.length && !kept.length) return null;
 
   const close = () => {
     setOpen(false);
@@ -133,7 +168,6 @@ function AddPlan({ list }: { list: PlanId[] }) {
       <div key={x.key} className="pm-row">
         <button
           type="button"
-          disabled={x.here}
           onClick={() => {
             x.go();
             close();
@@ -148,11 +182,6 @@ function AddPlan({ list }: { list: PlanId[] }) {
             {x.p.per}
           </span>
         </button>
-        {x.del && (
-          <button type="button" className="pl-x" title="Delete saved plan" aria-label={`Delete ${x.title} from saved plans`} onClick={x.del}>
-            <Fa icon={faXmark} size={12} />
-          </button>
-        )}
       </div>
     ));
   return (
@@ -165,7 +194,7 @@ function AddPlan({ list }: { list: PlanId[] }) {
         const step = { ArrowDown: 1, ArrowUp: -1 }[e.key];
         if (!step) return;
         e.preventDefault();
-        const all = [...menu.current!.querySelectorAll<HTMLButtonElement>('.pm-row > button:first-child:not(:disabled)')];
+        const all = [...menu.current!.querySelectorAll<HTMLButtonElement>('.pm-row > button')];
         all[(all.indexOf(document.activeElement as HTMLButtonElement) + step + all.length) % all.length]?.focus();
       }}
     >
@@ -182,11 +211,10 @@ function AddPlan({ list }: { list: PlanId[] }) {
               {rows(regular)}
             </>
           )}
-          {!profile && (
+          {kept.length > 0 && (
             <>
               <h4>Saved plans</h4>
               {rows(kept)}
-              {!kept.length && <p>None yet. Open a plan, change it and click Save plan.</p>}
             </>
           )}
         </div>
@@ -200,62 +228,68 @@ function PlanList({ onOpen }: { onOpen: (id: PlanId) => void }) {
   const { d, scope, v } = useV();
   const canEdit = useCanEdit();
   const list = (s.value as PlanId[]) ?? [];
-  const [drag, setDrag] = useState<number | null>(null);
-  const move = (from: number, to: number) => {
-    const next = [...list];
-    const [x] = next.splice(from, 1);
-    next.splice(to, 0, x);
+  const [drag, setDrag] = useState<PlanId | null>(null);
+  const move = (id: PlanId, to: PlanId) => {
+    const next = list.filter((x) => x !== id);
+    next.splice(list.indexOf(to), 0, id);
     s.set(next);
   };
   const profile = scope === 'profile';
-  // a member can only get what's above their plan, so that's all there is to pre-select for them
-  const pv = useStore((x) => x.pv);
-  const member = isMember(viewerOn(scope, pv.viewer));
-  const canGet = member ? list.filter((id) => plan(id).rank > plan(pv.cur).rank) : list;
-  const name = (id: PlanId) => planView(d, scope, id, v).title;
+  const { member, cur, canGet } = useCanGet();
+  const seen = list.filter(canGet);
+  const who = `${plan(cur).name} members`;
+  // everyone else can start on a plan this member doesn't see
+  const first = useSetting('plans.preselect').value as PlanId | '';
+  const apart = member && seen.length > 0 && !!first && list.includes(first) && !seen.includes(first);
   return (
     <Card title="Plans" aside={<Mark k="plans.list" label="Plans" />}>
       <div className={cx('f', s.mine && 'is-changed', s.variant && 'in-variant')} data-key="plans.list" data-help="plans.list">
         <div className="pl-list">
-          {list.map((id, i) => (
+          {seen.map((id, i) => (
             <PlanRow
               key={id}
               id={id}
-              i={canEdit ? i : undefined}
+              onStep={canEdit ? (by) => seen[i + by] && move(id, seen[i + by]) : undefined}
               onOpen={() => onOpen(id)}
               onRemove={canEdit ? () => s.set(list.filter((x) => x !== id)) : undefined}
               drag={{
                 draggable: canEdit,
-                className: cx('pl-row', drag === i && 'is-drag', !canEdit && 'is-read'),
-                onDragStart: () => setDrag(i),
+                className: cx('pl-row', drag === id && 'is-drag', !canEdit && 'is-read'),
+                onDragStart: () => setDrag(id),
                 onDragOver: (e: DragEvent) => {
                   e.preventDefault();
-                  if (drag !== null && drag !== i) {
-                    move(drag, i);
-                    setDrag(i);
-                  }
+                  if (drag && drag !== id) move(drag, id);
                 },
                 onDragEnd: () => setDrag(null),
               }}
             />
           ))}
           {list.length === 0 && <p className="warn">No plans. People here would have nothing to pick.</p>}
+          {list.length > 0 && !seen.length && <p className="pl-none">{`There’s nothing above ${plan(cur).name} on this paywall.`}</p>}
         </div>
         {canEdit && <AddPlan list={list} />}
         <p className="f-hint">
-          {canEdit && 'Drag to change the order. × takes a plan off. '}
-          {!profile && 'Members only see the plans above the one they have.'}
+          {seen.length < list.length && scope !== 'manageMembershipOffer' ? (
+            <>
+              {`Only what ${who} can upgrade to. Pick Free above the preview to see every plan.`}
+            </>
+          ) : (
+            <>
+              {canEdit && 'Drag to change the order. × takes a plan off. '}
+              {!profile && 'Members only see the plans above the one they have.'}
+            </>
+          )}
         </p>
       </div>
       {!profile && (
-        <Field k="plans.preselect" label="Pre-selected plan" hint={member && <PreselectHint list={list} canGet={canGet} cur={pv.cur} name={name} />}>
+        <Field k="plans.preselect" label="Pre-selected plan" hint={apart ? `${who} start on the first plan. Everyone else starts on ${planView(d, scope, first as PlanId, v).title}.` : undefined}>
           {(val, set) => (
             <label className="sel">
-              <select value={canGet.includes(val as PlanId) ? (val as string) : ''} disabled={!canGet.length} onChange={(e) => set(e.target.value)} aria-label="Pre-selected plan">
-                <option value="">{canGet.length ? 'The first plan' : 'No plan to pick'}</option>
-                {canGet.map((id) => (
+              <select value={seen.includes(val as PlanId) ? (val as string) : ''} disabled={!seen.length} onChange={(e) => set(e.target.value)} aria-label="Pre-selected plan">
+                <option value="">{seen.length ? 'The first plan' : 'No plan to pick'}</option>
+                {seen.map((id) => (
                   <option key={id} value={id}>
-                    {name(id)}
+                    {planView(d, scope, id, v).title}
                   </option>
                 ))}
               </select>
@@ -268,15 +302,6 @@ function PlanList({ onOpen }: { onOpen: (id: PlanId) => void }) {
   );
 }
 
-// why the list is shorter with a member in the preview, and what everyone else gets when it isn't the same
-function PreselectHint({ list, canGet, cur, name }: { list: PlanId[]; canGet: PlanId[]; cur: PlanId; name: (id: PlanId) => string }) {
-  const set = useSetting('plans.preselect').value as PlanId | '';
-  const who = `${plan(cur).name} members`;
-  if (!canGet.length) return <>There’s nothing above {plan(cur).name} on this paywall.</>;
-  if (set && list.includes(set) && !canGet.includes(set)) return <>{`${who} start on the first plan. Everyone else starts on ${name(set)}.`}</>;
-  return <>{`Only what ${who} can upgrade to.`}</>;
-}
-
 function PlanDetail({ id, onBack }: { id: PlanId; onBack: () => void }) {
   const { d, scope, v } = useV();
   const canEdit = useCanEdit();
@@ -287,12 +312,6 @@ function PlanDetail({ id, onBack }: { id: PlanId; onBack: () => void }) {
   const p = plan(id);
   const profile = scope === 'profile';
   const shown = list.includes(id);
-  const at = list.indexOf(id);
-  const move = (to: number) => {
-    const next = list.filter((x) => x !== id);
-    next.splice(to, 0, id);
-    listS.set(next);
-  };
   return (
     <div className="pd" id={`plan-${id}`}>
       <div className="pd-top">
@@ -326,39 +345,13 @@ function PlanDetail({ id, onBack }: { id: PlanId; onBack: () => void }) {
           </Field>
         </Card>
       )}
-      <Card title="Price">
-      <Field k={k('discount')} label="Discount">
-        {(val, set) => <DiscountCtl value={val as Discount} set={set} id={id} actual={pv.actual} display={pv.display} />}
-      </Field>
-      {hasOffer(pv.discount) && (
-        <Field k={k('discountBadge')} label="Discount badge">
-          {(val, set) => <Toggle on={!!val} set={set} label={`Show “${offerName(pv.discount!).toUpperCase()}” on the card`} />}
-        </Field>
-      )}
-      {!profile && (
-        <>
-          <Field k={k('display')} label="Price shows as">
-            {(val, set) => <DisplayCtl value={val as Display} set={set} id={id} actual={pv.actual} />}
-          </Field>
-          <Field k={k('actual')} label="Actual price" hint={`Only if it’s not ${money(p.price)}. It has to match Recurly.`}>
-            {(val, set) => <ActualCtl value={val as number | null} set={set} id={id} />}
-          </Field>
-        </>
-      )}
-      </Card>
+      <PriceCard id={id} pv={pv} />
       {canEdit && <div className="pd-foot">
-        {shown && list.length > 1 && (
-          <span className="pd-move">
-            <button type="button" className="link" disabled={at === 0} onClick={() => move(at - 1)}>
-              Move up
-            </button>
-            <button type="button" className="link" disabled={at === list.length - 1} onClick={() => move(at + 1)}>
-              Move down
-            </button>
-          </span>
-        )}
         {shown ? (
-          <button type="button" className="link is-quiet" onClick={() => listS.set(list.filter((x) => x !== id))}>
+          <button type="button" className="link is-quiet" onClick={() => {
+            listS.set(list.filter((x) => x !== id));
+            onBack();
+          }}>
             Remove from this paywall
           </button>
         ) : (
@@ -368,6 +361,77 @@ function PlanDetail({ id, onBack }: { id: PlanId; onBack: () => void }) {
         )}
       </div>}
     </div>
+  );
+}
+
+// The price and what members pay to upgrade are read only: they're managed in Lifecycle Management. What can change here
+// is the discount for people without a subscription, and how the price is written.
+const PER = { year: 'a year', month: 'a month', once: 'one time' };
+function PriceCard({ id, pv }: { id: PlanId; pv: PlanView }) {
+  const { scope, v } = useV();
+  const { member, cur } = useCanGet();
+  const k = (f: string) => `plan.${id}.${f}`;
+  const p = plan(id);
+  // Members upgrade, at the price Lifecycle Management has for them. A discount is only for No account and Free
+  const profile = scope === 'profile';
+  const offer = profile ? offerFor(id) : member ? offerFor(id, cur) : undefined;
+  const set = useSetting(k('discount')).value as Discount | null;
+  const off = member ? offer : hasOffer(set) ? set : undefined;
+  // the badge is one switch for both
+  const other = member ? (scope !== 'manageMembershipOffer' && hasOffer(set) ? set : undefined) : offerFor(id);
+  return (
+    <Card title="Price">
+      <div className="f pr" data-help={k('price')}>
+        <dl>
+          <div>
+            <dt>Full price</dt>
+            <dd>
+              {money(p.price)} {PER[p.cadence]}
+            </dd>
+          </div>
+          {offer && (
+            <div>
+              <dt>{profile ? 'Members upgrading' : 'Upgrade offer'}</dt>
+              <dd>
+                {money(price({ id, display: 'whole', discount: offer }).first)} the first year, {offerName(offer)}
+              </dd>
+            </div>
+          )}
+        </dl>
+        <p className="f-hint">Set in Lifecycle Management, the same for every initiator.</p>
+      </div>
+      {!profile && !member && (
+        <Field k={k('discount')} label="Discount" hint="Only for No account and Free.">
+          {(val, set) => <DiscountCtl value={val as Discount | null} set={set} id={id} display={pv.display} />}
+        </Field>
+      )}
+      {!profile && off && canChange(k('discountBadge'), !!v) && (
+        <Field
+          k={k('discountBadge')}
+          label="Discount badge"
+          hint={other && `Also turns on “${offerName(other).toUpperCase()}” for ${member ? 'No account and Free' : 'members who upgrade'}.`}
+        >
+          {(val, set) => <Toggle on={!!val} set={set} label={`Show “${offerName(off).toUpperCase()}” on the card`} />}
+        </Field>
+      )}
+      {scope !== 'profile' &&
+        p.cadence !== 'once' &&
+        (PRICES ? (
+          <Field k={k('display')} label="Price shows as">
+            {(val, set) => <DisplayCtl value={val as Display} set={set} id={id} />}
+          </Field>
+        ) : (
+          <div className="f" data-help={k('display')}>
+            <div className="f-head">
+              <span className="f-label">Price shows as</span>
+              <em className="pill">Coming soon</em>
+            </div>
+            <fieldset className="ctl is-soon" disabled>
+              <DisplayCtl value={pv.display} set={() => {}} id={id} />
+            </fieldset>
+          </div>
+        ))}
+    </Card>
   );
 }
 
@@ -395,7 +459,9 @@ function SavePlan({ id }: { id: PlanId }) {
 export function PlansEditor({ before, after }: { before?: ReactNode; after?: ReactNode }) {
   const openPlan = useStore((s) => s.openPlan);
   const setOpenPlan = useStore((s) => s.setOpenPlan);
-  if (openPlan) return <PlanDetail id={openPlan} onBack={() => setOpenPlan(null)} />;
+  const { canGet } = useCanGet();
+  // a plan the member in the preview already has isn't on their paywall, so its page isn't either
+  if (openPlan && canGet(openPlan)) return <PlanDetail id={openPlan} onBack={() => setOpenPlan(null)} />;
   return (
     <>
       {before}

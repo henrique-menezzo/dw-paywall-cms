@@ -1,4 +1,4 @@
-import { INITIATORS, plan, type Badge, type Discount, type Display, type Layout, type Method, type PlanId, type Scope } from '../data';
+import { CHECKOUT, INITIATORS, hasOffer, offerFor, plan, type Badge, type Discount, type Display, type Layout, type Method, type PlanId, type Scope } from '../data';
 import { price, type Price } from '../price';
 import { get, getPlans, getStr, hasCard, isMember, type Draft, type Viewer } from '../store';
 
@@ -8,10 +8,9 @@ export type PlanView = {
   desc: string;
   cta: string;
   badge: Badge;
-  discount: Discount;
+  discount?: Discount; // what's off for whoever is looking: the one set here, or the upgrade offer for a member
   discountBadge: boolean;
   display: Display;
-  actual: number | null;
   p: Price;
 };
 export type Cfg = {
@@ -35,9 +34,9 @@ export type Cfg = {
 
 export function planView(d: Draft, scope: Scope, id: PlanId, v: string | null): PlanView {
   const g = (f: string) => get(d, scope, `plan.${id}.${f}`, v);
-  const discount = g('discount') as Discount;
   const display = (g('display') as Display) ?? 'whole';
-  const actual = (g('actual') as number | null) ?? null;
+  const set = g('discount') as Discount | null;
+  const discount = hasOffer(set) ? set : undefined;
   return {
     id,
     title: (g('title') as string) || plan(id).name,
@@ -47,9 +46,15 @@ export function planView(d: Draft, scope: Scope, id: PlanId, v: string | null): 
     discount,
     discountBadge: !!g('discountBadge'),
     display,
-    actual,
-    p: price({ id, actual, display, discount }),
+    p: price({ id, display, discount }),
   };
+}
+
+// The same plan for a member on `cur`: the upgrade offer Lifecycle Management has for them, or the full price.
+// The discount set here is only for people without a subscription
+export function forMember(v: PlanView, cur: PlanId): PlanView {
+  const discount = offerFor(v.id, cur);
+  return { ...v, discount, p: price({ id: v.id, display: v.display, discount }) };
 }
 
 export function resolveCfg(d: Draft, scope: Scope, v: string | null = null): Cfg {
@@ -85,16 +90,19 @@ export function resolveCfg(d: Draft, scope: Scope, v: string | null = null): Cfg
 // the plan that's already picked when it opens
 export const opensOn = (cfg: Cfg, shown: PlanView[]): PlanId | undefined => shown.find((p) => p.id === cfg.preselect)?.id ?? shown[0]?.id;
 
-// what a member on `cur` sees: only plans above theirs, and only the ones this initiator includes
-export const visiblePlans = (cfg: Cfg, viewer: Viewer, cur: PlanId) => (!isMember(viewer) ? cfg.plans : cfg.plans.filter((p) => plan(p.id).rank > plan(cur).rank));
+// what a member on `cur` sees: only plans above theirs, and only the ones this initiator includes, at what they pay to move up
+export const visiblePlans = (cfg: Cfg, viewer: Viewer, cur: PlanId) => (!isMember(viewer) ? cfg.plans : cfg.plans.filter((p) => plan(p.id).rank > plan(cur).rank).map((p) => forMember(p, cur)));
 
 export type StepName = 'Offer card' | 'Profile' | 'Sign up' | 'Paywall' | 'Checkout' | 'Add card' | 'Success';
 // Paying always happens in the pop-up. The drawer only changes the first screen.
 // With a card on file, plans and payment are one screen in the pop-up, and another card is added on the screen after it.
 // Without an account the site has people sign up: before the plans in the pop-up, after picking one in a drawer.
+// Until V3 there's only the paywall, with the sign up when it comes before it. A card on file still puts the payment
+// on it, since in the pop-up they're one screen.
 export function stepsFor(scope: Scope, cfg: Cfg, viewer: Viewer): StepName[] {
   if (scope === 'profile') return ['Profile'];
   const modal = cfg.layout === 'modal';
+  if (!CHECKOUT) return viewer === 'anon' && modal ? ['Sign up', 'Paywall'] : [oneScreen(cfg.layout, viewer) ? 'Checkout' : 'Paywall'];
   if (viewer === 'anon') return modal ? ['Sign up', 'Paywall', 'Checkout', 'Success'] : ['Paywall', 'Sign up', 'Checkout', 'Success'];
   const first: StepName[] = scope === 'manageMembershipOffer' ? ['Offer card'] : [];
   if (!hasCard(viewer)) return [...first, 'Paywall', 'Checkout', 'Success'];

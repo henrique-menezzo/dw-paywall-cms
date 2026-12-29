@@ -1,7 +1,7 @@
-import { AB, scopeName } from '../data';
+import { AB, EDITION, EDITIONS, scopeName } from '../data';
 import { openEdition, useStore } from '../store';
 
-// Not part of the CMS: lets whoever reviews the prototype flip between V1 and V2 without losing their place.
+// Not part of the CMS: lets whoever reviews the prototype go from one phase to another without losing their place.
 // It sits on the empty side of the top bar, so it never covers the menu or a setting.
 export function Switcher() {
   const test = useStore((s) => s.tests[0]);
@@ -16,15 +16,13 @@ export function Switcher() {
   return (
     <section className="proto" aria-label="Prototype version">
       <div className="proto-seg">
-        {([1, 2] as const).map((n) => {
-          const on = AB === (n === 2);
-          return (
-            <button key={n} type="button" aria-pressed={on} title={n === 2 ? 'Everything in V1, plus A/B tests' : 'Edit and publish, no A/B tests'} onClick={() => !on && openEdition(n)}>
-              V{n}
-            </button>
-          );
-        })}
+        {EDITIONS.map(({ n, what }) => (
+          <button key={n} type="button" aria-pressed={n === EDITION} title={what} onClick={() => n !== EDITION && openEdition(n)}>
+            V{n}
+          </button>
+        ))}
       </div>
+      <span className="proto-what">{EDITIONS[EDITION - 1].what}</span>
       {AB && test && !here && (
         <button type="button" className="proto-go" onClick={see}>
           See the test on {scopeName(test.scope)}

@@ -1,8 +1,8 @@
 import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
-import { offerName, plan, type OfferCard, type PlanId, type Scope } from '../data';
+import { offerFor, offerName, plan, type OfferCard, type PlanId, type Scope } from '../data';
 import { credit, money, money2 } from '../price';
 import { hasCard, isMember, type Device, type Theme, type Viewer } from '../store';
-import { behindFor, fill, opensOn, stepsFor, visiblePlans, type Cfg, type PlanView } from './resolve';
+import { behindFor, fill, forMember, opensOn, stepsFor, visiblePlans, type Cfg, type PlanView } from './resolve';
 import { B, I, Logo, ThemeCtx, cx } from './bits';
 import { DoneStep, ExpressStep, MethodForm, PayStep, PlanStep, type Line } from './Checkout';
 import { SignUp } from './SignUp';
@@ -292,7 +292,8 @@ export function Flow({ cfg, scope, viewer, cur, device, step, onStep, offers, of
   const [pick, setPick] = useState<PlanId | undefined>(first);
   const key = shown.map((p) => p.id).join() + cfg.preselect;
   useEffect(() => setPick(first), [key]); // eslint-disable-line react-hooks/exhaustive-deps
-  const above = (x?: PlanView) => (x ? cfg.plans.filter((p) => plan(p.id).rank > plan(x.id).rank) : []);
+  // whoever just paid is a member now, so what comes next is an upgrade, at the upgrade price
+  const above = (x?: PlanView) => (x ? visiblePlans(cfg, 'member', x.id) : []);
   const picked = shown.find((p) => p.id === pick) ?? shown[0];
   const chosen = offerText && name === 'Success' && !above(picked).length ? (shown.find((p) => above(p).length) ?? picked) : picked;
 
@@ -347,7 +348,6 @@ export function Flow({ cfg, scope, viewer, cur, device, step, onStep, offers, of
 
   if (name === 'Offer card') {
     const cards = offers.filter((o) => o.on && o.sourcePlans.includes(cur));
-    const mmDisc = (o: OfferCard) => cfg.plans.find((p) => p.id === o.targetPlan)?.discount;
     return accountPage(
       <>
         <h1>Manage Membership</h1>
@@ -360,7 +360,7 @@ export function Flow({ cfg, scope, viewer, cur, device, step, onStep, offers, of
         </div>
         {cards.length === 0 && <p className="dw-acct-none">No offer card for {plan(cur).name} members.</p>}
         {cards.map((o) => {
-          const d = mmDisc(o);
+          const d = offerFor(o.targetPlan, cur);
           return (
             <article key={o.id} data-offer={o.id} className="dw-offer">
               <div className="dw-offer-img">
@@ -395,7 +395,7 @@ export function Flow({ cfg, scope, viewer, cur, device, step, onStep, offers, of
         </div>
         <h2 className="dw-acct-h2">Change plan</h2>
         <div className="dw-plist">
-          {cfg.plans.map((v) => (
+          {cfg.plans.map((x) => forMember(x, cur)).map((v) => (
             <div key={v.id} data-plan={v.id} className={cx('dw-prow', v.id === cur && 'is-cur')}>
               <div>
                 <b>{v.title}</b>
@@ -496,10 +496,12 @@ export function Flow({ cfg, scope, viewer, cur, device, step, onStep, offers, of
       </Page>
     );
 
+  // the message after paying. Until V3 there isn't one, so the button goes back to how it was
+  const paid = () => (steps.includes('Success') ? onStep(steps.indexOf('Success')) : setUp('idle'));
   // charging the card takes a moment, then the welcome screen
   const pay = () => {
     setUp('busy');
-    timers.current.push(window.setTimeout(() => onStep(steps.indexOf('Success')), 1400));
+    timers.current.push(window.setTimeout(paid, 1400));
   };
 
   // ---- another card: the arrow and Save both go back to the plans
@@ -546,8 +548,8 @@ export function Flow({ cfg, scope, viewer, cur, device, step, onStep, offers, of
   // There's no message after it: the button says it's done and the pop-up closes
   const cr = credit(cur);
   const due = Math.max(0, Math.round((chosen.p.first - cr) * 100) / 100);
-  const words = { plan: chosen.title, currentPlan: curTitle };
-  const finish = () => runUpgrade(() => onStep(steps.indexOf('Success')));
+  const words = { discount: chosen.discount ? offerName(chosen.discount) : money2(due), plan: chosen.title, currentPlan: curTitle };
+  const finish = () => runUpgrade(paid);
   const upgrade = {
     device,
     onClose: close,

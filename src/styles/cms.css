@@ -110,7 +110,7 @@ body:has([data-dragging]) {
   background: #fff;
   border-right: 1px solid var(--stone-line);
 }
-/* V1 | V2, dark so it doesn't read as part of the CMS */
+/* V1 to V4, dark so it doesn't read as part of the CMS */
 .proto {
   position: absolute;
   left: 16px;
@@ -122,14 +122,14 @@ body:has([data-dragging]) {
 }
 .proto-seg {
   display: grid;
-  grid-template-columns: 1fr 1fr;
+  grid-auto-flow: column;
   gap: 2px;
   padding: 3px;
   border-radius: 9px;
   background: var(--ink);
 }
 .proto-seg button {
-  width: 46px;
+  width: 38px;
   height: 28px;
   border-radius: 6px;
   color: #d2d2d6;
@@ -143,7 +143,12 @@ body:has([data-dragging]) {
   background: #fff;
   color: var(--ink);
 }
+.proto-what {
+  color: var(--muted);
+  white-space: nowrap;
+}
 .proto-go {
+  white-space: nowrap;
   font-weight: 600;
   text-underline-offset: 3px;
 }
@@ -1419,6 +1424,16 @@ body:has([data-dragging]) {
 }
 
 /* ---------- smaller screens ---------- */
+@media (max-width: 1260px) {
+  .proto-what {
+    display: none;
+  }
+}
+@media (max-width: 1000px) {
+  .proto-go {
+    display: none;
+  }
+}
 @media (max-width: 1280px) {
   .c-grid {
     grid-template-columns: minmax(0, 1fr);

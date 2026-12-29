@@ -3,6 +3,7 @@ import { faClockRotateLeft, faLock, faXmark } from '@fortawesome/free-solid-svg-
 import { Fa } from './Icon';
 import { cx, Seg, useCanEdit, useModal } from './Setting';
 import { plural } from './Overrides';
+import { openField } from '../focus';
 import { changes, dayTime, issues, toField, useDraft, useStore, whenError, type Change, type Scheduled } from '../store';
 
 export function useChanges() {
@@ -180,7 +181,12 @@ export function PublishDrawer() {
               onClick={() => {
                 close();
                 go('editor', i.scope);
-                if (i.plan) useStore.getState().focusPlan(i.plan);
+                // once the page is there, open the field to fix
+                if (i.key)
+                  setTimeout(() => {
+                    useStore.getState().setVariant(i.v ?? null);
+                    openField(i.key!);
+                  });
               }}
             >
               {i.text}

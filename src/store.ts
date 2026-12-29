@@ -1,7 +1,10 @@
 import { create } from 'zustand';
 import {
   AB,
+  AB_CHECKOUT,
+  CHECKOUT,
   DEFAULTS,
+  EDITION,
   LAYOUT_NAMES,
   INITIATORS,
   ME,
@@ -9,10 +12,11 @@ import {
   SEED_OFFERS,
   OWN,
   SEED_TESTS,
+  canChange,
   checkCode,
-  offerName,
   fieldLabel,
   fieldSection,
+  offerName,
   initiator,
   plan,
   profileAllows,
@@ -22,6 +26,7 @@ import {
   SEED_SAVED,
   type BadgeStyle,
   type Discount,
+  type Edition,
   type InitiatorId,
   type Layout,
   type OfferCard,
@@ -39,21 +44,24 @@ import { topicById } from './help/topics';
 
 export type Draft = { defaults: Values; overrides: Record<string, Values>; tests: Test[]; offers: OfferCard[] };
 export type Route = 'overview' | 'editor' | 'help';
-export type Tab = 'entry' | 'discounts' | 'tests';
 export type Panel = 'offer' | 'paywall' | 'plans' | 'checkout' | 'success';
-export const defaultPanel = (s: Scope): Panel => (s === 'manageMembershipOffer' ? 'offer' : s === 'profile' ? 'plans' : 'paywall');
-export const panelsFor = (s: Scope): Panel[] => (s === 'profile' ? ['plans'] : s === 'manageMembershipOffer' ? ['offer', 'paywall', 'checkout', 'success'] : ['paywall', 'checkout', 'success']);
+export const defaultPanel = (s: Scope): Panel => (s === 'profile' ? 'plans' : s === 'manageMembershipOffer' && CHECKOUT ? 'offer' : 'paywall');
+// v = the version of a test. Before V4 it only has a paywall of its own
+export const panelsFor = (s: Scope, v: string | null = null): Panel[] =>
+  s === 'profile' ? ['plans'] : !CHECKOUT || (v && !AB_CHECKOUT) ? ['paywall'] : [...(s === 'manageMembershipOffer' ? (['offer'] as Panel[]) : []), 'paywall', 'checkout', 'success'];
 // who the preview is on. anon = no account. new and saved = free account, without and with a card on file.
 // nocard and member = paid plan, without and with a card on file
 export type Viewer = 'anon' | 'new' | 'saved' | 'nocard' | 'member';
 export const isMember = (v: Viewer) => v === 'member' || v === 'nocard';
 export const hasCard = (v: Viewer) => v === 'member' || v === 'saved';
 export const withCard = (v: Viewer, on: boolean): Viewer => (isMember(v) ? (on ? 'member' : 'nocard') : on ? 'saved' : 'new');
-// Manage Membership and Profile are only for members
-export const viewerOn = (s: Scope, v: Viewer): Viewer => (s === 'profile' ? 'member' : s === 'manageMembershipOffer' && !isMember(v) ? 'member' : v);
+// Manage Membership and Profile are only for members. The card stays the way you had it
+export const viewerOn = (s: Scope, v: Viewer): Viewer => (s === 'profile' ? 'member' : s === 'manageMembershipOffer' && !isMember(v) ? (hasCard(v) ? 'member' : 'nocard') : v);
 export type Device = 'mobile' | 'desktop';
 export type Theme = 'light' | 'dark';
-export type Pv = { viewer: Viewer; cur: PlanId; device: Device; theme: Theme; step: number; full: boolean; compare: boolean; diff: string | null };
+export type Person = { viewer: Viewer; cur: PlanId };
+// `back` is who you picked, while the preview is on someone else to show something they don't see
+export type Pv = { viewer: Viewer; cur: PlanId; device: Device; theme: Theme; step: number; full: boolean; compare: boolean; diff: string | null; back: Person | null };
 
 const clone = <T,>(v: T): T => JSON.parse(JSON.stringify(v));
 export const same = (a: unknown, b: unknown) => JSON.stringify(a ?? null) === JSON.stringify(b ?? null);
@@ -80,7 +88,7 @@ function seedHistory(live: Draft): Release[] {
     x.defaults['paywall.title'] = 'Black Friday: 52% Off';
     for (const id of ['insider_plus', 'all_access']) {
       x.defaults[`plan.${id}.discount`] = { code: 'bf', pct: 52 };
-      x.defaults[`plan.${id}.discountBadge`] = true;
+      if (CHECKOUT) x.defaults[`plan.${id}.discountBadge`] = true;
     }
     x.overrides.homepage['paywall.title'] = 'Our Biggest Sale of the Year';
   });
@@ -174,7 +182,7 @@ export const overriddenIn = (d: Draft, key: string) => INITIATORS.filter((i) => 
 
 // ---------- the same overrides on another initiator ----------
 // On Manage Membership everyone already has a plan, so what only subscribers see isn't there
-const usedOn = (scope: Scope, k: string) => scope !== 'manageMembershipOffer' || !(k === 'paywall.title' || k === 'checkout.freeMember' || k === 'checkout.success' || k.startsWith('upgrade.offer'));
+const usedOn = (scope: Scope, k: string) => scope !== 'manageMembershipOffer' || !(k === 'paywall.title' || k === 'checkout.freeMember' || k === 'checkout.success' || k.startsWith('upgrade.offer') || k.endsWith('.discount'));
 // used: the ones that exist there. changes: the ones that would change something. replaces: the ones it already
 // sets its own way. hidden: plans they're about that it doesn't show
 export function applyEffect(d: Draft, from: Scope, keys: string[], to: Scope) {
@@ -291,7 +299,6 @@ export type State = Draft & HelpSlice & {
   historyOpen: string | null; // the version being looked at. 'draft' = your changes, not published yet
   route: Route;
   scope: Scope;
-  tab: Tab;
   panel: Panel;
   variant: string | null;
   openPlan: PlanId | null;
@@ -302,18 +309,15 @@ export type State = Draft & HelpSlice & {
   applyFrom: InitiatorId | null; // the initiator whose overrides are being applied to others
   toast: string | null;
   undo: Undo | null;
-  codeFilter: string;
   canEdit: boolean; // false = view only
   saved: SavedPlan[]; // plans kept to use again. Not part of what's published
   scheduled: Scheduled[];
   when: When;
 
   go: (route: Route, scope?: Scope) => void;
-  setTab: (t: Tab) => void;
   setPanel: (p: Panel) => void;
   setVariant: (v: string | null) => void;
   setOpenPlan: (p: PlanId | null) => void;
-  focusPlan: (p: PlanId) => void;
   setOpenOffer: (id: string | null) => void;
   setPv: (p: Partial<Pv>) => void;
   set: (key: string, value: Value) => void;
@@ -328,7 +332,6 @@ export type State = Draft & HelpSlice & {
   applyOverrides: (from: InitiatorId, keys: string[], to: InitiatorId[]) => void;
   putPlan: (id: PlanId, from: SavedPlan | 'plain' | null) => void;
   savePlan: (id: PlanId) => void;
-  forgetPlan: (id: string) => void;
   createTest: (scope: InitiatorId) => void;
   editTest: (id: string, patch: Partial<Test>) => void;
   addVariant: () => void;
@@ -352,7 +355,6 @@ export type State = Draft & HelpSlice & {
   runSchedule: () => void;
   say: (t: string | null) => void;
   undoLast: () => void;
-  setCodeFilter: (c: string) => void;
 };
 
 export const params = new URLSearchParams(location.search);
@@ -370,22 +372,41 @@ const draftOf = (s: State): Draft => ({ defaults: s.defaults, overrides: s.overr
 const today = () => new Date().toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric' });
 const nowStamp = () => `${today()} at ${new Date().toLocaleTimeString('en-US', { hour: 'numeric', minute: '2-digit' })}`;
 
-// ---------- V1 and V2 ----------
-// They're two pages, so what someone changed (and where they had scrolled to) travels with them from one to the other.
+// ---------- V1 to V4 ----------
+// They're four pages, so what someone changed (and where they had scrolled to) travels with them from one to the other.
+// What the next one doesn't have yet waits, and is back when they are.
 const CARRY = 'dw-paywall-carry';
 type Diff = Record<string, Value | null>;
-type Carry = { defaults: Values; overrides: Record<string, { set: Diff; gone: string[] }>; offers?: OfferCard[]; saved?: SavedPlan[]; y: number };
+type Carry = { from?: Edition; defaults: Values; overrides: Record<string, { set: Diff; gone: string[] }>; offers?: OfferCard[]; tests?: Test[]; saved?: SavedPlan[]; y: number };
+const some = (o: Values, keep: (k: string) => boolean): Values => Object.fromEntries(Object.entries(o).filter(([k]) => keep(k)));
+let waiting: Carry | null = null;
 const diffOf = (now: Values, was: Values) => ({
   set: Object.fromEntries(Object.entries(now).filter(([k, v]) => !same(v, was[k]))) as Diff,
   gone: Object.keys(was).filter((k) => !(k in now)),
 });
-export function openEdition(n: 1 | 2) {
+export function openEdition(n: Edition) {
   const s = useStore.getState();
+  const later = (o: Values | undefined) => some(o ?? {}, (k) => !canChange(k));
+  // the sample test has its own names in each version, so only names somebody wrote come along
+  const sample = (id: string) => start.tests.find((t) => t.id === id);
+  const named = (name: string, was: string | undefined) => (name === was ? '' : name);
   const carry: Carry = {
-    defaults: diffOf(s.defaults, start.defaults).set as Values,
-    overrides: Object.fromEntries(Object.entries(s.overrides).map(([sc, o]) => [sc, diffOf(o, start.overrides[sc] ?? {})])),
-    offers: same(s.offers, start.offers) ? undefined : s.offers,
-    saved: s.saved,
+    // the last one that could change everything its tests have
+    from: AB_CHECKOUT || !waiting?.tests ? EDITION : waiting.from,
+    defaults: { ...later(waiting?.defaults), ...(diffOf(s.defaults, start.defaults).set as Values) },
+    overrides: Object.fromEntries(
+      Object.entries(s.overrides).map(([sc, o]) => {
+        const x = diffOf(o, start.overrides[sc] ?? {});
+        return [sc, { set: { ...later(waiting?.overrides[sc]?.set as Values), ...x.set }, gone: x.gone }];
+      }),
+    ),
+    offers: CHECKOUT ? (same(s.offers, start.offers) ? undefined : s.offers) : waiting?.offers,
+    tests: !AB ? waiting?.tests : same(s.tests, start.tests) && !waiting?.tests ? undefined : s.tests.map((t) => ({
+            ...t,
+            name: named(t.name, sample(t.id)?.name),
+            variants: t.variants.map((v) => ({ ...v, name: named(v.name, sample(t.id)?.variants.find((x) => x.id === v.id)?.name), values: { ...laterIn(t.id, v.id), ...v.values } })),
+          })),
+    saved: s.saved.map((x) => ({ ...x, values: { ...waiting?.saved?.find((y) => y.id === x.id)?.values, ...x.values } })),
     y: window.scrollY,
   };
   try {
@@ -399,24 +420,44 @@ export function openEdition(n: 1 | 2) {
     if (q.has('v')) q.delete('diff');
     for (const k of ['v', 'compare', 'test']) q.delete(k);
   }
-  location.assign(`${import.meta.env.BASE_URL}${n === 2 ? 'v2/' : ''}${q.size ? `?${q}` : ''}${location.hash}`);
+  // each one has its own screens, so it opens on the first
+  if (n >= 3 !== CHECKOUT) q.delete('step');
+  location.assign(`${import.meta.env.BASE_URL}${n > 1 ? `v${n}/` : ''}${q.size ? `?${q}` : ''}${location.hash}`);
 }
+// what a version changes that can't be changed here: what came along with it, or what the sample test has
+const laterIn = (test: string, v: string): Values => some(waiting?.tests?.find((t) => t.id === test)?.variants.find((x) => x.id === v)?.values ?? {}, (k) => !canChange(k, true));
 function carried(seed: Draft): Draft & { saved: SavedPlan[] } {
   try {
     const c = JSON.parse(sessionStorage.getItem(CARRY) ?? 'null') as Carry | null;
     sessionStorage.removeItem(CARRY);
     if (!c) return { ...seed, saved: SEED_SAVED };
+    waiting = c;
     requestAnimationFrame(() => requestAnimationFrame(() => window.scrollTo(0, c.y)));
     const d = clone(seed);
-    Object.assign(d.defaults, c.defaults);
+    const now = (o: Values) => some(o, (k) => canChange(k));
+    Object.assign(d.defaults, now(c.defaults));
     for (const [sc, o] of Object.entries(c.overrides)) {
-      d.overrides[sc] = { ...d.overrides[sc], ...(o.set as Values) };
-      // V2's sample test starts Episode somewhere else, so a change there can be no change here
+      d.overrides[sc] = { ...d.overrides[sc], ...now(o.set as Values) };
+      // the sample test starts Episode somewhere else, so a change there can be no change here
       for (const k in d.overrides[sc]) if (same(d.overrides[sc][k], startsAs(d, sc as Scope, k))) delete d.overrides[sc][k];
       for (const k of o.gone) delete d.overrides[sc][k];
     }
-    if (c.offers) d.offers = c.offers;
-    return { ...d, saved: c.saved ?? SEED_SAVED };
+    if (c.offers && CHECKOUT) d.offers = c.offers;
+    if (c.tests && AB)
+      d.tests = c.tests.map((t) => {
+        const was = seed.tests.find((x) => x.id === t.id);
+        return {
+          ...t,
+          name: t.name || (was?.name ?? 'Test'),
+          variants: t.variants.map((v) => {
+            const old = was?.variants.find((x) => x.id === v.id);
+            return { ...v, name: v.name || (old?.name ?? 'Version'), values: { ...(c.from && c.from < 4 ? some(old?.values ?? {}, (k) => !canChange(k, true, c.from)) : {}), ...some(v.values, (k) => canChange(k, true)) } };
+          }),
+        };
+      });
+    // a plan saved in another version can have a price field this one doesn't
+    const saved = (c.saved ?? SEED_SAVED).map((x) => ({ ...x, values: Object.fromEntries(SAVED_FIELDS.map((f) => [f, x.values[f] ?? DEFAULTS[`plan.${x.base}.${f}`]])) }));
+    return { ...d, saved };
   } catch {
     return { ...seed, saved: SEED_SAVED };
   }
@@ -431,6 +472,7 @@ export const useStore = create<State>((set, getS) => {
     set((s) => {
       if (!s.canEdit) return {};
       const { scope, variant } = s;
+      if (!canChange(key, !!variant)) return {};
       const d = draftOf(s);
       const t = variant ? testFor(d, scope) : undefined;
       if (t && variant) {
@@ -474,8 +516,7 @@ export const useStore = create<State>((set, getS) => {
     historyOpen: h.route === 'editor' || params.get('history') === 'draft' ? params.get('history') : null,
     route: h.route,
     scope: h.scope,
-    tab: (params.get('tab') as Tab) ?? 'entry',
-    panel: panelsFor(h.scope).includes(edit) ? edit : defaultPanel(h.scope),
+    panel: panelsFor(h.scope, params.get('v')).includes(edit) ? edit : defaultPanel(h.scope),
     variant: params.get('v'),
     openPlan: (params.get('plan') as PlanId) ?? null,
     openOffer: params.get('offer') ?? 'mm1',
@@ -488,13 +529,13 @@ export const useStore = create<State>((set, getS) => {
       full: params.get('full') === '1',
       compare: params.get('compare') === '1',
       diff: params.get('diff'),
+      back: null,
     },
     publishOpen: params.get('publish') === '1',
     testOpen: params.get('test') === '1',
     applyFrom: (initiator(params.get('apply') ?? '')?.id ?? null) as InitiatorId | null,
     toast: null,
     undo: null,
-    codeFilter: params.get('code') ?? '',
     canEdit: params.get('access') !== 'view',
     scheduled: [],
     when: defaultWhen(),
@@ -507,27 +548,20 @@ export const useStore = create<State>((set, getS) => {
       location.hash = route === 'help' ? '/help' : route === 'overview' ? '/lifecycle/paywalls' : `/lifecycle/paywalls/${scope}`;
       window.scrollTo(0, 0);
       const s = getS();
-      const viewer = scope === 'manageMembershipOffer' ? 'member' : isMember(s.pv.viewer) && s.scope === 'manageMembershipOffer' ? 'new' : s.pv.viewer;
-      const cur = scope === 'manageMembershipOffer' && s.pv.cur === 'all_access' ? 'insider' : s.pv.cur;
+      // whoever you picked stays on every page. Where only members go, everyone else shows as one who can still upgrade
+      const { viewer, cur: had } = s.pv.back ?? s.pv;
+      const cur = scope === 'manageMembershipOffer' && !isMember(viewer) && had === 'all_access' ? 'insider' : had;
       const panel = scope !== 'manageMembershipOffer' && s.route === 'editor' && panelsFor(scope).includes(s.panel) && s.panel !== 'offer' ? s.panel : defaultPanel(scope);
-      set({ route, scope, panel, variant: null, openPlan: null, testOpen: false, applyFrom: null, historyOpen: null, pv: { ...s.pv, viewer, cur, step: 0, compare: false, full: false, diff: null } });
+      set({ route, scope, panel, variant: null, openPlan: null, testOpen: false, applyFrom: null, historyOpen: null, pv: { ...s.pv, viewer, cur, step: 0, compare: false, full: false, diff: null, back: null } });
       // focus follows the place you're on
       if (route === 'editor') requestAnimationFrame(() => document.getElementById('page-title')?.focus({ preventScroll: true }));
     },
-    setTab: (tab) => set({ tab }),
     setPanel: (panel) => set({ panel, openPlan: null }),
-    setVariant: (variant) => set((s) => ({ variant, pv: { ...s.pv, diff: null } })),
+    setVariant: (variant) => set((s) => ({ variant, pv: { ...s.pv, ...s.pv.back, diff: null, back: null } })),
     setOpenPlan: (openPlan) => set({ openPlan }),
-    focusPlan: (openPlan) => {
-      set((s) => ({ openPlan, panel: s.scope === 'profile' ? 'plans' : 'paywall' }));
-      // after the editor renders, bring the plan card under the top bar
-      setTimeout(() => {
-        const el = document.getElementById(`plan-${openPlan}`);
-        if (el) window.scrollTo({ top: el.getBoundingClientRect().top + window.scrollY - 112, behavior: 'smooth' });
-      }, 80);
-    },
     setOpenOffer: (openOffer) => set({ openOffer }),
-    setPv: (p) => set((s) => ({ pv: { ...s.pv, ...p } })),
+    // picking someone by hand is final
+    setPv: (p) => set((s) => ({ pv: { ...s.pv, ...('viewer' in p || 'cur' in p ? { back: null } : {}), ...p } })),
     set: (key, value) => write(key, value),
     reset: (key) => write(key, undefined),
     resetSection: (section) => {
@@ -577,13 +611,13 @@ export const useStore = create<State>((set, getS) => {
       const list = getPlans(d, s.scope, s.variant);
       const undo = clone(d);
       if (from === 'plain') changedKeys(d, s.scope, s.variant).filter((k) => k.startsWith(`plan.${id}.`)).forEach((k) => write(k, undefined));
-      else if (from) for (const f of SAVED_FIELDS) write(`plan.${id}.${f}`, clone(from.values[f]));
+      else if (from) for (const f of SAVED_FIELDS) if (usedOn(s.scope, `plan.${id}.${f}`)) write(`plan.${id}.${f}`, clone(from.values[f]));
       if (!list.includes(id)) write('plans.list', [...list, id]);
       const name = getStr(draftOf(getS()), s.scope, `plan.${id}.title`, s.variant);
       const old = getStr(d, s.scope, `plan.${id}.title`, s.variant);
       set({ undo, toast: !list.includes(id) || old === name ? `${name} is on this paywall.` : `${name} replaced ${old}.` });
     },
-    // the same name and offer is the same saved plan, so it's updated instead of listed twice
+    // the same name and discount is the same saved plan, so it's updated instead of listed twice
     savePlan: (id) =>
       set((s) => {
         if (!s.canEdit) return {};
@@ -594,12 +628,6 @@ export const useStore = create<State>((set, getS) => {
           undo: { ...clone(draftOf(s)), saved: s.saved },
           toast: twin ? `${one.values.title} updated in your saved plans.` : `${one.values.title} saved. You can add it to any paywall.`,
         };
-      }),
-    forgetPlan: (id) =>
-      set((s) => {
-        const x = s.saved.find((y) => y.id === id);
-        if (!x || !s.canEdit) return {};
-        return { saved: s.saved.filter((y) => y !== x), undo: { ...clone(draftOf(s)), saved: s.saved }, toast: `${x.values.title} deleted from your saved plans.` };
       }),
     editOffer: (id, patch) => set((s) => (!s.canEdit ? {} : { offers: s.offers.map((o) => (o.id === id ? { ...o, ...patch } : o)) })),
     addOffer: () =>
@@ -785,7 +813,6 @@ export const useStore = create<State>((set, getS) => {
       }),
     say: (toast) => set({ toast, undo: null }),
     undoLast: () => set((s) => (s.undo ? { ...clone(s.undo), undo: null, toast: null } : {})),
-    setCodeFilter: (codeFilter) => set({ codeFilter }),
   };
 });
 
@@ -808,8 +835,6 @@ useStore.subscribe((s) => {
   s.setCtx(ctxOf(s));
   document.title = titleOf(s);
   const q = new URLSearchParams();
-  if (s.route === 'overview' && s.tab !== 'entry') q.set('tab', s.tab);
-  if (s.route === 'overview' && s.tab === 'discounts' && s.codeFilter) q.set('code', s.codeFilter);
   if (s.route === 'editor') {
     if (s.panel !== defaultPanel(s.scope)) q.set('edit', s.panel);
     if (s.variant) q.set('v', s.variant);
@@ -865,8 +890,8 @@ export const badgeColor = (x: BadgeStyle, dark = false) => ({ none: 'none', defa
 
 export function show(v: Value | undefined, key?: string, dark = false): string {
   if (key === 'rollout.traffic') return `${v}%`;
-  if (key?.endsWith('.discount') && v === null) return 'Full price';
   if (key === 'plans.preselect' && v === '') return 'The first plan';
+  if (key?.endsWith('.discount') && v === null) return 'Full price';
   if (v === undefined) return 'Not set';
   if (v === null) return 'None';
   if (typeof v === 'boolean') return v ? 'On' : 'Off';
@@ -944,7 +969,7 @@ export function versionsOf(history: Release[], scope: Scope): (Release & { ids: 
   return out;
 }
 
-export type Issue = { level: 'error' | 'warn'; scope: Scope; text: string; plan?: PlanId };
+export type Issue = { level: 'error' | 'warn'; scope: Scope; text: string; /** the setting to fix, and the version it's on */ key?: string; v?: string | null };
 export function issues(d: Draft): Issue[] {
   const out: Issue[] = [];
   const scopes: Scope[] = ['default', ...INITIATORS.map((i) => i.id), 'profile'];
@@ -953,23 +978,23 @@ export function issues(d: Draft): Issue[] {
     const vids: (string | null)[] = [null, ...(t ? t.variants.filter((v) => v.id !== 'a').map((v) => v.id) : [])];
     for (const v of vids) {
       const tag = v ? ` (${t!.variants.find((x) => x.id === v)!.name})` : '';
-      const list = sc === 'default' ? (['reader', 'insider', 'insider_plus', 'all_access', 'lifetime'] as PlanId[]) : getPlans(d, sc, v);
-      if (sc !== 'default' && list.length === 0) out.push({ level: 'error', scope: sc, text: `${scopeName(sc)}${tag} shows no plans.` });
-      for (const id of list) {
-        const disc = get(d, sc, `plan.${id}.discount`, v) as Discount;
+      const list = getPlans(d, sc, v);
+      if (list.length === 0) out.push({ level: 'error', scope: sc, text: `${scopeName(sc)}${tag} shows no plans.` });
+      if (sc === 'profile') continue;
+      // a code is reported where it was typed
+      const typed = v ? t!.variants.find((x) => x.id === v)!.values : sc === 'default' ? d.defaults : (d.overrides[sc] ?? {});
+      for (const key of Object.keys(typed).filter((k) => k.endsWith('.discount') && usedOn(sc, k))) {
+        const id = key.split('.')[1] as PlanId;
+        const disc = typed[key] as Discount | null;
         const c = checkCode(disc, id);
-        if (!disc || c?.state === 'ok') continue;
-        const name = getStr(d, sc, `plan.${id}.title`, v);
-        const text =
-          !c
-            ? `${name} has a discount with no code.`
-            : c.state === 'missing'
-              ? `“${disc.code}” isn’t a code in Recurly (${name}).`
-              : `“${disc.code}” doesn’t apply to ${plan(id).name} in Recurly.`;
-        // a default discount problem is reported once, on Default
-        if (sc !== 'default' && !v && !(`plan.${id}.discount` in (d.overrides[sc] ?? {}))) continue;
-        if (v && !(`plan.${id}.discount` in (t!.variants.find((x) => x.id === v)!.values))) continue;
-        out.push({ level: 'error', scope: sc, plan: id, text: `${scopeName(sc)}${tag}: ${text}` });
+        if (!disc || c === 'ok' || (sc !== 'default' && !list.includes(id))) continue;
+        const text = {
+          none: `${getStr(d, sc, `plan.${id}.title`, v)} has a discount with no code.`,
+          missing: `“${disc.code}” isn’t a code in Recurly (${getStr(d, sc, `plan.${id}.title`, v)}).`,
+          plan: `“${disc.code}” doesn’t apply to ${plan(id).name} in Recurly.`,
+          upgrade: `“${disc.code}” is an upgrade offer. Those are set in Lifecycle Management.`,
+        }[c ?? 'none'];
+        out.push({ level: 'error', scope: sc, key, v, text: `${scopeName(sc)}${tag}: ${text}` });
       }
     }
     if (t) {

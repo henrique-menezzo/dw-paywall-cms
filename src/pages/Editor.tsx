@@ -8,7 +8,7 @@ import { OfferCards } from '../components/OfferCards';
 import { OverridesCard, plural } from '../components/Overrides';
 import { PreviewPanel } from '../components/PreviewPanel';
 import { PublishButton } from '../components/Publish';
-import { AB, INITIATORS, LAYOUT_NAMES, initiator, scopeName, type InitiatorId, type Layout, type Method, type Scope } from '../data';
+import { AB, AB_CHECKOUT, CHECKOUT, INITIATORS, LAYOUT_NAMES, canChange, initiator, scopeName, type InitiatorId, type Layout, type Method, type Scope } from '../data';
 import { needsCard, openField, openTab, showField } from '../focus';
 import { changedKeys, dayTime, get, getStr, hasCard, isMember, ofEveryone, panelFor, panelsFor, scheduledIn, skipOnPaywall, testFor, testReach, versionChanges, versionParts, viewerOn, useDraft, useStore, type Panel, type Viewer } from '../store';
 import { oneScreen, resolveCfg, stepAt, stepsFor } from '../preview/resolve';
@@ -26,7 +26,7 @@ const panelForStep = (step: string, cur: Panel, viewer: Viewer, layout: Layout):
 
 function sub(scope: Scope) {
   if (scope === 'default') return 'Every initiator starts from these. A change here reaches all of them, except where one has its own.';
-  if (scope === 'profile') return 'Plans and discounts on Manage Membership.';
+  if (scope === 'profile') return 'The plans members can change to on Manage Membership.';
   return initiator(scope)!.where;
 }
 
@@ -159,7 +159,7 @@ function WhatPeopleSee() {
   );
 }
 
-// The test (V2) covers the whole flow, so it sits above the tabs: the versions as a list, with the share of everyone each one gets, and one button to compare them
+// The test is about the whole initiator, so it sits above the tabs: the versions as a list, with the share of everyone each one gets, and one button to compare them
 function TestCard({ scope }: { scope: InitiatorId }) {
   const d = useDraft();
   const t = testFor(d, scope);
@@ -181,7 +181,7 @@ function TestCard({ scope }: { scope: InitiatorId }) {
           </button>
         }
       >
-        <p className="t-sub">Try the old flow against one or more new ones, from paywall to success.</p>
+        <p className="t-sub">{AB_CHECKOUT ? 'Try the old flow against one or more new ones, from paywall to success.' : 'Try the paywall people see today against one or more new ones.'}</p>
       </Card>
     ) : null;
   const cur = variant ?? 'a';
@@ -204,7 +204,9 @@ function TestCard({ scope }: { scope: InitiatorId }) {
         )
       }
     >
-      <p className="t-sub">“{t.name}”. Pick a version, then change anything in Paywall, Checkout or Success.</p>
+      <p className="t-sub">
+        “{t.name}”. Pick a version, then change {AB_CHECKOUT ? 'anything in Paywall, Checkout or Success' : CHECKOUT ? 'its paywall. Checkout and Success are the same for all of them' : 'anything on its paywall'}.
+      </p>
       <div className="versions" role="group" aria-label="Version you’re editing">
         {t.variants.map((v, i) => {
           const n = v.id === 'a' ? 0 : versionChanges(d, scope, v.id);
@@ -215,7 +217,7 @@ function TestCard({ scope }: { scope: InitiatorId }) {
                 {v.name}
                 <small>
                   {LAYOUT_NAMES[get(d, scope, 'paywall.layout', v.id === 'a' ? null : v.id) as Layout]} ·{' '}
-                  {v.id === 'a' ? 'as it is now' : n ? `${plural(n, 'change')} in ${versionParts(d, scope, v.id).join(', ')}` : 'no changes yet'}
+                  {v.id === 'a' ? 'as it is now' : n ? `${plural(n, 'change')}${AB_CHECKOUT ? ` in ${versionParts(d, scope, v.id).join(', ')}` : ''}` : 'no changes yet'}
                 </small>
               </span>
               <span className="ver-split">{ofEveryone(v.split, reach)}%</span>
@@ -286,6 +288,8 @@ function PaywallTab({ joined }: { joined: boolean }) {
   const d = useDraft();
   const { scope, variant, value } = useSetting('paywall.layout');
   const skip = skipOnPaywall(d, scope, variant);
+  // the close link is on this screen, but it belongs to the checkout settings
+  const close = canChange('checkout.freeMember', !!variant);
   const membersOnly = scope === 'manageMembershipOffer';
   const member = isMember(useStore((s) => s.pv.viewer)) || membersOnly;
   return (
@@ -307,10 +311,10 @@ function PaywallTab({ joined }: { joined: boolean }) {
               {(v, set) => <Text value={v} set={set} placeholder="Nothing" />}
             </Field>
             {/* the split drawer only has the X */}
-            {member && skip ? (
+            {!close ? null : member && skip ? (
               <SkipLink key="skip" label="Close link" />
             ) : (
-              !membersOnly &&
+              !member &&
               !joined &&
               value !== 'split' && (
                 <Field key="free" k="checkout.freeMember" label="Close link">
@@ -321,7 +325,7 @@ function PaywallTab({ joined }: { joined: boolean }) {
           </Card>
         </>
       }
-      after={joined && <MemberUpgrade />}
+      after={joined && canChange('upgrade.cta', !!variant) && <MemberUpgrade member={member} />}
     />
   );
 }
@@ -333,7 +337,18 @@ const Tokens = () => (
 );
 
 // a member with a saved card upgrades on the screen that has the plans, so these only show with Express Checkout on
-function MemberUpgrade() {
+function MemberUpgrade({ member }: { member: boolean }) {
+  if (!member)
+    return (
+      <Card title="When a member upgrades">
+        <p className="f-hint">
+          Only members see these texts.{' '}
+          <button type="button" className="link" onClick={() => openField('upgrade.cta')}>
+            Show them
+          </button>
+        </p>
+      </Card>
+    );
   return (
     <Card title="When a member upgrades">
       <Field k="upgrade.cta" label="Button">
@@ -354,7 +369,7 @@ function MemberUpgrade() {
 }
 
 function CheckoutTab() {
-  const card = hasCard(useStore((s) => viewerOn(s.scope, s.pv.viewer)));
+  const viewer = useStore((s) => viewerOn(s.scope, s.pv.viewer));
   return (
     <>
       <Card title="Payment">
@@ -365,7 +380,7 @@ function CheckoutTab() {
           {(v, set) => <Text value={v} set={set} />}
         </Field>
       </Card>
-      {card && <MemberUpgrade />}
+      {hasCard(viewer) && <MemberUpgrade member={isMember(viewer)} />}
     </>
   );
 }
@@ -376,19 +391,32 @@ function SuccessTab() {
   const { scope, variant } = useSetting('paywall.layout');
   const upsell = useSetting('upgrade.offer');
   const on = upsell.value !== false;
-  // on Manage Membership everyone already has a plan
-  const subscribes = scope !== 'manageMembershipOffer';
+  // members upgrade, everyone else subscribes. Each one has its own message, and the upsell is for who just subscribed
+  const subscribes = !isMember(useStore((s) => viewerOn(s.scope, s.pv.viewer)));
   return (
     <>
       <Card title="Message">
-        {subscribes && (
-          <Field k="checkout.success" label="After subscribing">
+        {subscribes ? (
+          <Field
+            key="new"
+            k="checkout.success"
+            label="After subscribing"
+            hint={
+              <>
+                Members see a different one.{' '}
+                <button type="button" className="link" onClick={() => openField('upgrade.success')}>
+                  Show it
+                </button>
+              </>
+            }
+          >
+            {(v, set) => <Text value={v} set={set} />}
+          </Field>
+        ) : (
+          <Field key="member" k="upgrade.success" label="After upgrading" hint={scope === 'manageMembershipOffer' ? 'Shows on the button.' : 'Shows on the button. Only members see this one.'}>
             {(v, set) => <Text value={v} set={set} />}
           </Field>
         )}
-        <Field k="upgrade.success" label="After upgrading" hint="Shows on the button.">
-          {(v, set) => <Text value={v} set={set} />}
-        </Field>
       </Card>
       {subscribes && (
         <Card title="Upsell" aside={<Mark k="upgrade.offer" label="Upsell" />}>
@@ -451,8 +479,8 @@ export function Editor() {
   const changed = changedKeys(d, scope, v);
   // with a saved card in the pop-up people pay on the paywall, so there's no Checkout tab and its texts for members move over
   const joined = scope !== 'profile' && oneScreen(cfg.layout, viewer);
-  const tabs = panelsFor(scope).filter((p) => !(joined && p === 'checkout'));
-  const tab = joined && panel === 'checkout' ? 'paywall' : panel;
+  const tabs = panelsFor(scope, v).filter((p) => !(joined && p === 'checkout'));
+  const tab = tabs.includes(panel) ? panel : 'paywall';
 
   // Another version or layout can have other screens, or the same ones in another order: stay on the one you were on.
   // Someone without an account starts on the plans, with the sign up one click away

@@ -2,8 +2,25 @@
 // and from GROW-1626 for the real prices. The CMS stores one flat map of defaults and, per initiator, only the
 // keys it changes. Whatever an initiator doesn't change comes from what it starts with (OWN) or from the default.
 
-// V1 (the root link) edits and publishes. V2 (/v2/) adds the A/B tests.
-export const AB = document.documentElement.dataset.edition === '2';
+// The four phases it ships in, one link each. V1 is the paywall, from the Paywall Drawer config. V2 tests it.
+// V3 brings in the Native Checkout config: checkout, success and the offer card. V4 tests those too.
+export type Edition = 1 | 2 | 3 | 4;
+export const EDITION = Number(document.documentElement.dataset.edition ?? 1) as Edition;
+export const EDITIONS: { n: Edition; what: string }[] = [
+  { n: 1, what: 'Paywalls' },
+  { n: 2, what: 'A/B tests on paywalls' },
+  { n: 3, what: 'Checkout and success' },
+  { n: 4, what: 'A/B tests on checkout' },
+];
+export const AB = EDITION >= 2;
+export const CHECKOUT = EDITION >= 3;
+export const AB_CHECKOUT = EDITION >= 4;
+// how a price is written (.99), so different ones can be tested. What it costs comes from Lifecycle Management
+export const PRICES = EDITION >= 2;
+// the settings the Native Checkout config holds, even the ones that show on the paywall
+const fromCheckout = (k: string) => /^(checkout|upgrade)\./.test(k) || k.endsWith('.discountBadge');
+/** Whether this phase has a setting, on the initiator itself or on a version of its test. */
+export const canChange = (k: string, inTest = false, n: Edition = EDITION) => n >= (fromCheckout(k) ? (inTest ? 4 : 3) : /^plan\.\w+\.display$/.test(k) ? 2 : 1);
 
 export type PlanId = 'reader' | 'insider' | 'insider_plus' | 'all_access' | 'lifetime';
 export type Cadence = 'year' | 'month' | 'once';
@@ -30,15 +47,22 @@ export const MEMBER_PLANS: PlanId[] = ['reader', 'insider', 'insider_plus', 'all
 
 export type BadgeStyle = 'none' | 'default' | 'red' | 'inverse';
 export type Badge = { style: BadgeStyle; text: string };
-// a % off, or a set price for the first months (then = what the card says it costs after)
+// what someone without a subscription gets off a plan: a % off, or a set price for the first months (then = what the card says it costs after)
 export type Intro = { price: number; months: number; then: number };
-export type Discount = { code: string; pct: number; intro?: Intro } | null;
-export const hasOffer = (x: Discount): x is NonNullable<Discount> => !!x && (x.pct > 0 || !!x.intro);
+export type Discount = { code: string; pct: number; intro?: Intro };
+export const hasOffer = (x: Discount | null | undefined): x is Discount => !!x && (x.pct > 0 || !!x.intro);
 export const offerName = (x: { pct: number; intro?: Intro }) => (x.intro ? `${x.intro.months} months for $${x.intro.price}` : `${x.pct}% off`);
 export type Display = 'whole' | 'charm' | 'decimal';
 export type Method = 'card' | 'apple' | 'google';
 export type Value = string | number | boolean | string[] | Badge | Discount | null;
 export type Values = Record<string, Value>;
+
+// ---------- Lifecycle Management ----------
+// What a plan costs and what a member pays to move up are managed there, the same for every initiator.
+// This CMS only reads them. The discount set here is for people without a subscription, and never changes an upgrade.
+export type UpgradeOffer = { from: PlanId[]; to: PlanId; code: string; pct: number };
+export const UPGRADE_OFFERS: UpgradeOffer[] = [{ from: ['reader', 'insider', 'insider_plus'], to: 'all_access', code: 'all_access_upgrade_50_offer', pct: 50 }];
+export const offerFor = (to: PlanId, from?: PlanId) => UPGRADE_OFFERS.find((o) => o.to === to && (!from || o.from.includes(from)));
 
 // ---------- initiators ----------
 export type InitiatorId =
@@ -79,7 +103,7 @@ export const initiator = (id: string) => INITIATORS.find((i) => i.id === id);
 export const scopeName = (s: Scope) => (s === 'default' ? 'Default' : s === 'profile' ? 'Profile' : initiator(s)!.name);
 
 // ---------- where it sits in the CMS ----------
-export const HOME = 'Paywalls & Checkout';
+export const HOME = CHECKOUT ? 'Paywalls & Checkout' : 'Paywalls';
 
 // ---------- settings ----------
 // One flat key per setting. Plan settings are plan.<id>.<field>.
@@ -122,7 +146,6 @@ export const PLAN_FIELDS: Record<string, string> = {
   discount: 'discount',
   discountBadge: 'discount badge',
   display: 'price display',
-  actual: 'actual price',
 };
 export function fieldLabel(key: string): string {
   if (key.startsWith('plan.')) {
@@ -141,20 +164,19 @@ export const SECTION_NAMES: Record<Section, string> = {
   checkout: 'Checkout',
   success: 'Success',
 };
-// Profile only has plans and discounts
-export const profileAllows = (key: string) => key === 'plans.list' || /^plan\.\w+\.(discount|discountBadge)$/.test(key);
+// Profile only has the list of plans
+export const profileAllows = (key: string) => key === 'plans.list';
 
 const pk = (id: PlanId, f: string) => `plan.${id}.${f}`;
-function planDefaults(id: PlanId, v: { title: string; desc: string; cta?: string; badge?: Badge; discount?: Discount }): Values {
+function planDefaults(id: PlanId, v: { title: string; desc: string; cta?: string; badge?: Badge }): Values {
   return {
     [pk(id, 'title')]: v.title,
     [pk(id, 'desc')]: v.desc,
     [pk(id, 'cta')]: v.cta ?? '',
     [pk(id, 'badge')]: v.badge ?? { style: 'none', text: '' },
-    [pk(id, 'discount')]: v.discount ?? null,
+    [pk(id, 'discount')]: null,
     [pk(id, 'discountBadge')]: false,
     [pk(id, 'display')]: 'whole',
-    [pk(id, 'actual')]: null,
   };
 }
 
@@ -197,7 +219,7 @@ const ARTICLE_PLANS: Values = {
   'plan.all_access.title': 'Full Access',
 };
 export const OWN: Partial<Record<Scope, Values>> = {
-  // in V2's sample test Episode still opens the drawer, and the pop-up is what's being tried against it
+  // in the sample test Episode still opens the drawer, and the pop-up is what's being tried against it
   episode: { 'checkout.dismiss': 'Continue to Watch', ...(AB ? { 'paywall.layout': 'drawer' } : {}) },
   episode_all_access: {
     'plans.list': ['all_access'],
@@ -222,14 +244,13 @@ export const OWN: Partial<Record<Scope, Values>> = {
   manageMembershipOffer: {
     'plans.list': ['all_access'],
     'paywall.upgradeTitle': 'Save $124.50. Get Everything.',
-    'plan.all_access.discount': { code: 'all_access_upgrade_50_offer', pct: 50 },
     'plan.all_access.discountBadge': true,
   },
 };
 
 // ---------- saved plans ----------
-// A plan with its text, badge and price, kept to use again on any paywall. It's a copy: changing one never changes a paywall that used it.
-export const SAVED_FIELDS = Object.keys(PLAN_FIELDS);
+// A plan with its text, badge and discount, kept to use again on any paywall. It's a copy: changing one never changes a paywall that used it.
+export const SAVED_FIELDS = Object.keys(PLAN_FIELDS).filter((f) => canChange(`plan.any.${f}`));
 export type SavedPlan = { id: string; base: PlanId; values: Values };
 const savedPlan = (id: string, base: PlanId, own: Values): SavedPlan => ({
   id,
@@ -279,29 +300,28 @@ export const SEED_OFFERS: OfferCard[] = [
 
 // ---------- A/B tests ----------
 export type Variant = { id: string; name: string; split: number; values: Values };
-// a test covers the whole flow of one initiator: a version can change anything in it
+// a test is about one initiator. A version can change anything on its paywall, and with V4 the whole flow
 export type Test = { id: string; scope: InitiatorId; name: string; status: 'draft' | 'live' | 'ended'; started?: string; variants: Variant[] };
 export const SEED_TESTS: Test[] = [
   {
     id: 't1',
     scope: 'episode',
-    name: 'Old flow vs new flow',
+    name: AB_CHECKOUT ? 'Old flow vs new flow' : 'Old paywall vs new paywall',
     status: 'live',
     started: 'Dec 1, 2026',
     variants: [
-      { id: 'a', name: 'Old flow', split: 34, values: {} },
-      { id: 'b', name: 'New flow 1', split: 33, values: { 'paywall.layout': 'modal' } },
+      { id: 'a', name: AB_CHECKOUT ? 'Old flow' : 'Old paywall', split: 34, values: {} },
+      { id: 'b', name: AB_CHECKOUT ? 'New flow 1' : 'New paywall 1', split: 33, values: { 'paywall.layout': 'modal' } },
       {
         id: 'c',
-        name: 'New flow 2',
+        name: AB_CHECKOUT ? 'New flow 2' : 'New paywall 2',
         split: 33,
         values: {
           'paywall.layout': 'modal',
           'plan.insider.display': 'charm',
           'plan.insider_plus.display': 'charm',
           'plan.all_access.display': 'charm',
-          'checkout.express': 'Pay in one tap',
-          'upgrade.offerHeading': 'Get {plan} today for {discount}',
+          ...(AB_CHECKOUT ? { 'checkout.express': 'Pay in one tap', 'upgrade.offerHeading': 'Get {plan} today for {discount}' } : {}),
         },
       },
     ],
@@ -313,7 +333,6 @@ export const RECURLY: Record<string, { pct: number; intro?: Intro; plans: PlanId
   america250: { pct: 0, intro: { price: 17.76, months: 3, then: 149.99 }, plans: ['insider_plus'] },
   christmas40: { pct: 40, plans: ['insider_plus', 'all_access'] },
   bf: { pct: 52, plans: ['insider_plus', 'all_access'] },
-  all_access_upgrade_50_offer: { pct: 50, plans: ['all_access'] },
   spring30: { pct: 30, plans: ['insider', 'insider_plus', 'all_access'] },
   readers20: { pct: 20, plans: ['reader'] },
 };
@@ -322,13 +341,14 @@ export const discountFor = (code: string): Discount => {
   const r = RECURLY[code.trim()];
   return { code, pct: r?.pct ?? 0, ...(r?.intro && { intro: r.intro }) };
 };
-export type CodeCheck = { state: 'ok' | 'plan' | 'missing'; pct?: number };
-export function checkCode(d: Discount, id: PlanId): CodeCheck | null {
-  if (!d || !d.code.trim()) return null;
-  const r = RECURLY[d.code.trim()];
-  if (!r) return { state: 'missing' };
-  if (!r.plans.includes(id)) return { state: 'plan', pct: r.pct };
-  return { state: 'ok', pct: r.pct };
+// upgrade = a code for members moving up, which is set in Lifecycle Management
+export type CodeCheck = 'ok' | 'plan' | 'upgrade' | 'missing';
+export function checkCode(d: Discount | null, id: PlanId): CodeCheck | null {
+  const code = d?.code.trim();
+  if (!code) return null;
+  if (UPGRADE_OFFERS.some((o) => o.code === code)) return 'upgrade';
+  const r = RECURLY[code];
+  return !r ? 'missing' : r.plans.includes(id) ? 'ok' : 'plan';
 }
 
 export const PUBLISHED_AT = 'Dec 3, 2026 at 2:14 PM';

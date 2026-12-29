@@ -1,4 +1,4 @@
-import { AB } from '../data';
+import { AB_CHECKOUT, AB, CHECKOUT, EDITION, HOME, PRICES } from '../data';
 import { useAuthored } from './authored';
 import { topicById, type Topic } from './topics';
 
@@ -33,11 +33,13 @@ export type Guide = {
   outro?: { emoji: string; title: string; text: string };
 };
 
-// every screenshot is the prototype itself at 1280×760, taken at 1.5x
-const files = import.meta.glob('../assets/guides/*.webp', { eager: true, import: 'default' }) as Record<string, string>;
-const shot = (name: string, alt: string): Block => ({ t: 'shots', shots: [{ src: files[`../assets/guides/${name}.webp`], alt, w: 1920, h: 1140 }] });
+// every screenshot is the prototype itself at 1280×760, taken at 1.5x. Each version has its own, since the screens change.
+// V4 only has the ones about tests and takes the rest from V3
+const files = import.meta.glob('../assets/guides/*/*.webp', { eager: true, import: 'default' }) as Record<string, string>;
+const file = (name: string) => files[`../assets/guides/v${EDITION}/${name}.webp`] ?? files[`../assets/guides/v3/${name}.webp`];
+const shot = (name: string, alt: string): Block => ({ t: 'shots', shots: [{ src: file(name), alt, w: 1920, h: 1140 }] });
 const p = (text: string): Block => ({ t: 'p', text });
-const steps = (...items: string[]): Block => ({ t: 'steps', items });
+const steps = (...items: (string | false)[]): Block => ({ t: 'steps', items: items.filter((x) => x !== false) });
 const defs = (...items: [string, string][]): Block => ({ t: 'defs', items });
 const note = (text: string): Block => ({ t: 'callout', tone: 'note', text });
 const tip = (text: string): Block => ({ t: 'callout', tone: 'tip', text });
@@ -45,8 +47,18 @@ const warn = (text: string): Block => ({ t: 'callout', tone: 'warn', text });
 
 const LIST = '/lifecycle/paywalls';
 const ANY = `${LIST}/any`;
+// with one tab, the paywall is all there is, so nobody has to go to it first
+const TO_PLANS = CHECKOUT ? 'On the **Paywall** tab, go to **Plans**' : 'Go to **Plans**';
 
-const MAIN: Guide[] = [
+// when: false leaves a guide, a step or a line out of the versions that don't have it yet
+type Some<T> = T & { when?: boolean };
+type Written = Some<Omit<Guide, 'sections'> & { sections: Some<Omit<Section, 'blocks'> & { blocks: (Block | false)[] }>[] }>;
+const here = (list: Written[]): Guide[] =>
+  list
+    .filter((g) => g.when !== false)
+    .map(({ when: _, ...g }) => ({ ...g, sections: g.sections.filter((s) => s.when !== false).map(({ when: _, ...s }) => ({ ...s, blocks: s.blocks.filter((b) => b !== false) })) }));
+
+const MAIN: Written[] = [
   {
     id: 'change-a-paywall',
     topic: 'getting-started',
@@ -62,7 +74,7 @@ const MAIN: Guide[] = [
         blocks: [
           p('An initiator is what someone did right before the paywall opened, like pressing play on a members-only movie.'),
           steps(
-            'In the sidebar, open **Ads and Lifecycle** and click **Paywalls & Checkout**.',
+            'In the sidebar, open **Ads and Lifecycle** and click **' + HOME + '**.',
             'Click the initiator you want to change. For a movie, that’s **Movie**.',
             'To change all of them at once, click **Default settings** at the top.',
           ),
@@ -78,11 +90,11 @@ const MAIN: Guide[] = [
           p('The preview shows the paywall as it is on the site. It changes while you type.'),
           steps(
             'Pick **No account** or **Account**. With an account, you also pick the plan they have.',
-            'Turn on **Express Checkout** to see it for someone with a saved card.',
+            CHECKOUT ? 'Turn on **Express Checkout** to see it for someone with a saved card.' : 'With the pop-up, turn on **Express Checkout** to see it for someone with a saved card.',
             'Use the icons on the right for light or dark, phone or desktop, and full screen.',
-            'Click the names under the preview, like **Paywall** or **Checkout**, to go from one screen to the next.',
+            CHECKOUT && 'Click the names under the preview, like **Paywall** or **Checkout**, to go from one screen to the next.',
           ),
-          shot('preview', 'Pick who you’re looking at above the preview, and the screen below it.'),
+          shot('preview', CHECKOUT ? 'Pick who you’re looking at above the preview, and the screen below it.' : 'Pick who you’re looking at above the preview.'),
           tip('Click a title or a line of text in the preview and its field opens on the right.'),
         ],
       },
@@ -92,7 +104,7 @@ const MAIN: Guide[] = [
         where: { to: `${ANY}?tab=paywall`, target: 'paywall.layout' },
         blocks: [
           steps(
-            'Open the **Paywall** tab.',
+            CHECKOUT && 'Open the **Paywall** tab.',
             'Under **What people see**, pick how it opens.',
             'Under **Text**, change the title, the button and the small line.',
           ),
@@ -101,7 +113,7 @@ const MAIN: Guide[] = [
             ['Drawer', 'Comes up from the bottom, with the text on top and the plans below.'],
             ['Split drawer', 'Comes up from the bottom, with the text on the left and the plans on the right.'],
           ),
-          shot('layout', 'Pick how the paywall opens on the Paywall tab.'),
+          shot('layout', CHECKOUT ? 'Pick how the paywall opens on the Paywall tab.' : 'Pick how the paywall opens. The text is right below it.'),
           note('“Pop-up shown to” is how many people get the pop-up. Everyone else gets the drawer.'),
         ],
       },
@@ -111,7 +123,7 @@ const MAIN: Guide[] = [
         where: { to: `${ANY}?tab=paywall&plan=insider_plus`, target: 'plan.insider_plus.title' },
         blocks: [
           steps(
-            'On the **Paywall** tab, go to **Plans** and click the plan.',
+            `${TO_PLANS} and click the plan.`,
             'Change its title, description, button, badge or discount.',
             'Click **Paywall** at the top to go back to the list of plans.',
           ),
@@ -120,6 +132,7 @@ const MAIN: Guide[] = [
       },
       {
         id: 'checkout',
+        when: CHECKOUT,
         title: 'Change checkout',
         where: { to: `${ANY}?tab=checkout`, target: 'checkout.methods' },
         blocks: [
@@ -129,6 +142,7 @@ const MAIN: Guide[] = [
       },
       {
         id: 'success',
+        when: CHECKOUT,
         title: 'Change the success screen',
         where: { to: `${ANY}?tab=success`, target: 'checkout.success' },
         blocks: [
@@ -241,7 +255,7 @@ const MAIN: Guide[] = [
   {
     id: 'plans',
     topic: 'plans-and-discounts',
-    name: 'Plans',
+    name: 'Plans shown',
     title: 'Choose which plans people see',
     intro: 'Add plans, take them off, change their order and how they look.',
     updated: '2026-12-28',
@@ -251,10 +265,10 @@ const MAIN: Guide[] = [
         title: 'Change the order or take one off',
         where: { to: `${ANY}?tab=paywall`, target: 'plans.list' },
         blocks: [
-          steps('On the **Paywall** tab, go to **Plans**.', 'Drag a plan up or down.', 'Click the **×** to take one off. It only leaves this paywall.'),
+          steps(`${TO_PLANS}.`, 'Drag a plan up or down.', 'Click the **×** to take one off. It only leaves this paywall.'),
           shot('plans', 'Drag to change the order. The × takes a plan off.'),
           note('Article already comes with Articles, Articles + Video and Full Access, in that order.'),
-          note('Members only see the plans above the one they have.'),
+          note('Members only see the plans above the one they have. Pick one of them above the preview and the list shows just those.'),
         ],
       },
       {
@@ -264,6 +278,16 @@ const MAIN: Guide[] = [
         blocks: [
           steps('Click **Add a plan**.', 'Pick one from the list. The price is next to each one.'),
           shot('add-plan', 'Your saved plans are in the same list, below the regular ones.'),
+        ],
+      },
+      {
+        id: 'upgrades',
+        title: 'Choose the upgrades members can get',
+        where: { to: `${ANY}?tab=paywall`, target: 'plans.list' },
+        blocks: [
+          p('Members get offered the plans in this list that are above the one they have. To offer only Annual, leave only Annual in the list.'),
+          steps('Above the preview, pick **Account** and the plan they have, like **Monthly**.', 'Click the **×** on the upgrades you don’t want to offer.'),
+          shot('upgrades', 'Here, Monthly members can only move up to Annual.'),
         ],
       },
       {
@@ -284,11 +308,32 @@ const MAIN: Guide[] = [
       },
       {
         id: 'price',
+        title: 'See what it costs',
+        where: { to: `${ANY}?tab=paywall&plan=all_access`, target: 'plan.all_access.price' },
+        blocks: [
+          p('Prices and upgrade offers are set in **Lifecycle Management**, the same for every initiator. You can see them here, but not change them.'),
+          steps('Click the plan to open it.', 'Look under **Price**. If members pay less to upgrade, that price is there too.'),
+          shot('price', 'All Access costs less for members who upgrade.'),
+        ],
+      },
+      {
+        id: 'display',
+        when: PRICES,
         title: 'Choose how the price shows',
         where: { to: `${ANY}?tab=paywall&plan=insider_plus`, target: 'plan.insider_plus.display' },
         blocks: [
-          steps('Under **Price shows as**, pick one of the three.', 'Fill in **Actual price** only when this paywall charges something else. It has to match Recurly.'),
-          shot('price', 'Pick how the price is written on the card.'),
+          steps('Click the plan to open it.', 'Under **Price shows as**, pick one of the three.'),
+          shot('display', 'This changes how the price is written on the card. People pay the same.'),
+        ],
+      },
+      {
+        id: 'profile',
+        title: 'Change the plans on Manage Membership',
+        where: { to: `${LIST}/profile`, target: 'plans.list' },
+        blocks: [
+          p('**Profile** is the list of plans members see on Manage Membership.'),
+          steps('In the list, click **Profile**, the last one.', 'Add plans, take them off or change their order.'),
+          shot('profile', 'Profile has the plans on Manage Membership.'),
         ],
       },
     ],
@@ -298,22 +343,32 @@ const MAIN: Guide[] = [
     topic: 'plans-and-discounts',
     name: 'Discounts',
     title: 'Add a discount',
-    intro: 'Type the offer code from Recurly. The percent and the new price fill in on their own.',
-    updated: '2026-12-28',
+    intro: 'Give new people a lower price. It works for No account and Free. Type the offer code from Recurly and the rest fills in.',
+    updated: '2026-12-29',
     sections: [
       {
         id: 'code',
         title: 'Add the code',
         where: { to: `${ANY}?tab=paywall&plan=insider_plus`, target: 'plan.insider_plus.discount' },
         blocks: [
-          steps('Open the plan.', 'Under **Discount**, click **Add a discount**. If there’s a code already, change it.', 'Type the code the way it is in Recurly.', 'Wait for the green check. The new price is right below it.'),
+          steps('Above the preview, pick **No account** or **Free**.', 'Open the plan.', 'Under **Discount**, click **Add a discount**. If there’s a code already, change it.', 'Type the code the way it is in Recurly.', 'Wait for the green check. The new price is right below it.'),
           shot('discount', 'The green check means Recurly has this code.'),
           warn('A code that isn’t in Recurly, or isn’t for that plan, has to be fixed before you can publish.'),
           tip('To take the discount off, click Remove next to the code.'),
         ],
       },
       {
+        id: 'who',
+        title: 'Know who gets it',
+        where: { to: `${ANY}?tab=paywall&plan=all_access`, target: 'plan.all_access.price' },
+        blocks: [
+          p('Only **No account** and **Free** get this discount. With a member above the preview, like **Monthly**, the plan has no Discount field. It shows the **Upgrade offer**, which is set in **Lifecycle Management**.'),
+          steps('Above the preview, pick **Free** to see the price with the discount.', 'Pick **Monthly** to see what members pay to upgrade.'),
+        ],
+      },
+      {
         id: 'badge',
+        when: CHECKOUT,
         title: 'Show it on the card',
         where: { to: `${ANY}?tab=paywall&plan=insider_plus`, target: 'plan.insider_plus.discountBadge' },
         blocks: [p('Turn on **Discount badge** to show the discount on the plan’s card.')],
@@ -326,16 +381,6 @@ const MAIN: Guide[] = [
           steps('In the list, click **Default settings**.', 'Open the plan and add the code there.'),
           shot('discount-default', 'A discount on Default reaches every initiator.'),
           note('Initiators that already have their own discount keep it.'),
-        ],
-      },
-      {
-        id: 'profile',
-        title: 'Change it on Manage Membership',
-        where: { to: `${LIST}/profile`, target: 'plans.list' },
-        blocks: [
-          p('**Profile** is the list of plans members see on Manage Membership. It has its own discounts.'),
-          steps('In the list, click **Profile**, the last one.', 'Open a plan and change its discount.'),
-          shot('profile', 'Profile has the plans on Manage Membership.'),
         ],
       },
     ],
@@ -367,15 +412,11 @@ const MAIN: Guide[] = [
           note('A plan shows once on a paywall. If it’s already there, the saved one takes its place.'),
         ],
       },
-      {
-        id: 'delete',
-        title: 'Delete one you don’t need',
-        blocks: [p('Click **Add a plan**, then the **×** next to the saved plan. Paywalls that already use it stay the same.')],
-      },
     ],
   },
   {
     id: 'offer-cards',
+    when: CHECKOUT,
     topic: 'plans-and-discounts',
     name: 'Offer cards',
     title: 'Set up a Manage Membership offer',
@@ -387,9 +428,9 @@ const MAIN: Guide[] = [
         title: 'Pick who sees it and what they get',
         where: { to: `${LIST}/manageMembershipOffer?tab=offer`, target: 'offer-card' },
         blocks: [
-          steps('In the list, click **Manage Membership offer**.', 'Turn on **Show this card**.', 'Under **Who sees it**, pick the plans.', 'Under **Upgrades them to**, pick the plan they move up to. The price is right below it.'),
+          steps('In the list, click **Manage Membership offer**.', 'Turn on **Show this card**.', 'Under **Who sees it**, pick the plans.', 'Under **Upgrades them to**, pick the plan they move up to. What they pay is right below it.'),
           shot('offer', 'The preview shows the card on Manage Membership.'),
-          note('The discount comes from that plan. Change it on the Paywall tab.'),
+          note('The offer itself is set in Lifecycle Management. Here you change the card.'),
         ],
       },
       {
@@ -411,6 +452,7 @@ const MAIN: Guide[] = [
   },
   {
     id: 'checkout',
+    when: CHECKOUT,
     topic: 'checkout-and-success',
     name: 'Checkout',
     title: 'Change what people see at checkout',
@@ -451,6 +493,7 @@ const MAIN: Guide[] = [
   },
   {
     id: 'upsell',
+    when: CHECKOUT,
     topic: 'checkout-and-success',
     name: 'Success screen',
     title: 'Offer an upgrade after checkout',
@@ -472,7 +515,7 @@ const MAIN: Guide[] = [
         title: 'Change the message',
         where: { to: `${ANY}?tab=success`, target: 'checkout.success' },
         blocks: [
-          defs(['After subscribing', 'What new members see once they’ve paid.'], ['After upgrading', 'What the button says when a member moves up.']),
+          defs(['After subscribing', 'What new members see once they’ve paid. It shows with **No account** or **Free** above the preview.'], ['After upgrading', 'What the button says when a member upgrades. It shows with a paid plan, like **Monthly**.']),
           shot('upsell-off', 'This is the message on its own, with the offer turned off.'),
         ],
       },
@@ -549,13 +592,13 @@ const MAIN: Guide[] = [
   },
 ];
 
-const TESTS: Guide[] = [
+const TESTS: Written[] = [
   {
     id: 'ab-tests',
     topic: 'ab-tests',
     name: 'Run a test',
     title: 'Run an A/B test',
-    intro: 'Show different versions of a paywall to different people, from paywall to success.',
+    intro: AB_CHECKOUT ? 'Show different versions of a paywall to different people, from paywall to success.' : 'Show different versions of a paywall to different people.',
     updated: '2026-12-29',
     sections: [
       {
@@ -564,7 +607,7 @@ const TESTS: Guide[] = [
         where: { to: `${LIST}/episode`, target: 'test' },
         blocks: [
           steps('Open the initiator you want to test.', 'In the **A/B test** box, click **Start a test**. If it already has one, click **Edit test**.'),
-          shot('test', 'The test is above the tabs, with every version and how many people get it.'),
+          shot('test', 'The test is at the top, with every version and how many people get it.'),
         ],
       },
       {
@@ -585,7 +628,9 @@ const TESTS: Guide[] = [
         title: 'Change a version',
         where: { to: `${LIST}/episode?tab=paywall&v=b`, target: 'test' },
         blocks: [
-          steps('Click the version in the **A/B test** box.', 'Change anything on **Paywall**, **Checkout** or **Success**. Only that version changes.'),
+          steps('Click the version in the **A/B test** box.', AB_CHECKOUT
+              ? 'Change anything on **Paywall**, **Checkout** or **Success**. Only that version changes.'
+              : `Change anything on its paywall. Only that version changes.${CHECKOUT ? ' Checkout and Success are the same for all of them.' : ''}`),
           shot('test-version', 'With a version selected, everything below is about that version.'),
         ],
       },
@@ -612,8 +657,13 @@ const TESTS: Guide[] = [
         title: 'Open them together',
         where: { to: `${LIST}/episode`, target: 'compare' },
         blocks: [
-          steps('In the **A/B test** box, click **Compare side by side**.', 'Click the names at the bottom, like **Paywall** or **Checkout**. All the versions move together.', 'A dot means the versions are different on that screen.'),
-          shot('compare', 'All the versions on the same screen of the flow.'),
+          steps(
+            'In the **A/B test** box, click **Compare side by side**.',
+            CHECKOUT && 'Click the names at the bottom, like **Paywall** or **Checkout**. All the versions move together.',
+            CHECKOUT && 'A dot means the versions are different on that screen.',
+            !CHECKOUT && 'Click **Back to editing** at the top when you’re done.',
+          ),
+          shot('compare', CHECKOUT ? 'All the versions on the same screen of the flow.' : 'Every version of the paywall, next to each other.'),
         ],
       },
       {
@@ -625,7 +675,7 @@ const TESTS: Guide[] = [
         id: 'people',
         title: 'Check it for other people',
         blocks: [
-          p('At the top, switch between **No account** and **Account**, or turn on **Express Checkout**. It changes for all the versions at once.'),
+          p(`At the top, switch between **No account** and **Account**, or turn on **Express Checkout**. It changes for all the versions at once.`),
           shot('compare-saved', 'The same three versions for someone with a saved card.'),
         ],
       },
@@ -633,13 +683,13 @@ const TESTS: Guide[] = [
   },
 ];
 
-export const GUIDES: Guide[] = [...MAIN, ...(AB ? TESTS : [])];
+export const GUIDES: Guide[] = here([...MAIN, ...(AB ? TESTS : [])]);
 
 /** Built-in guides, then what was written in the editor. While a draft is being previewed, it stands in for the guide. */
 export const guideById = (id: string): Guide | undefined => {
   const a = useAuthored.getState();
   const g = (a.preview === id && a.drafts[id]) || a.published[id] || GUIDES.find((x) => x.id === id);
-  // written in V2 about tests, and this is V1
+  // written in another version about something this one doesn't have
   return g && topicById(g.topic) ? g : undefined;
 };
 export const allGuides = (): Guide[] => {

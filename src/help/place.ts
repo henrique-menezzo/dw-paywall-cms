@@ -25,7 +25,7 @@ export function placeNow(): string {
   const s = useStore.getState();
   if (s.route !== 'editor') return LIST;
   const q = new URLSearchParams();
-  if (panelsFor(s.scope).length > 1) q.set('tab', tabNow());
+  if (panelsFor(s.scope, s.variant).length > 1) q.set('tab', tabNow());
   if (s.openPlan) q.set('plan', s.openPlan);
   if (s.variant) q.set('v', s.variant);
   return `${LIST}/${s.scope}${q.size ? '?' + q : ''}`;

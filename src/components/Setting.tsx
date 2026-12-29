@@ -258,10 +258,10 @@ export function BadgeCtl({ value, set }: { value: Badge; set: (x: Badge) => void
   );
 }
 
-export function DisplayCtl({ value, set, id, actual }: { value: Display; set: (x: Display) => void; id: PlanId; actual: number | null }) {
+export function DisplayCtl({ value, set, id }: { value: Display; set: (x: Display) => void; id: PlanId }) {
   const p = plan(id);
-  if (p.cadence === 'once') return <p className="f-hint">One-time price, shown as {money(actual ?? p.price)}.</p>;
-  const m = (actual ?? p.price) / (p.cadence === 'year' ? 12 : 1);
+  if (p.cadence === 'once') return <p className="f-hint">One-time price, shown as {money(p.price)}.</p>;
+  const m = p.price / (p.cadence === 'year' ? 12 : 1);
   return (
     <Seg<Display>
       value={value}
@@ -275,32 +275,8 @@ export function DisplayCtl({ value, set, id, actual }: { value: Display; set: (x
   );
 }
 
-export function ActualCtl({ value, set, id }: { value: number | null; set: (x: number | null) => void; id: PlanId }) {
-  const p = plan(id);
-  const per = p.cadence === 'year' ? 'a year' : p.cadence === 'month' ? 'a month' : 'one time';
-  const [txt, setTxt] = useState(value == null ? '' : String(value));
-  useEffect(() => setTxt(value == null ? '' : String(value)), [value]);
-  return (
-    <div className="money">
-      <span>$</span>
-      <input
-        className="i"
-        inputMode="decimal"
-        value={txt}
-        placeholder={p.price.toFixed(2)}
-        onChange={(e) => {
-          const t = e.target.value.replace(/[^\d.]/g, '');
-          setTxt(t);
-          set(t === '' ? null : Number(t));
-        }}
-      />
-      <small>{per}</small>
-    </div>
-  );
-}
-
 // Only the code is typed. The % comes from Recurly
-export function DiscountCtl({ value, set, id, actual = null, display = 'whole' }: { value: Discount; set: (x: Discount) => void; id: PlanId; actual?: number | null; display?: Display }) {
+export function DiscountCtl({ value, set, id, display }: { value: Discount | null; set: (x: Discount | null) => void; id: PlanId; display: Display }) {
   const canEdit = useCanEdit();
   const [pending, setPending] = useState(false);
   const [typed, setTyped] = useState(false);
@@ -324,8 +300,8 @@ export function DiscountCtl({ value, set, id, actual = null, display = 'whole' }
     );
   const c = checkCode(value, id);
   const r = RECURLY[value.code.trim()];
-  const ok = c?.state === 'ok';
-  const pr = price({ id, actual, display, discount: ok ? value : null });
+  const ok = c === 'ok';
+  const pr = price({ id, display, discount: ok ? value : null });
   const list = `codes-${id}`;
   return (
     <div className="disc">
@@ -363,10 +339,12 @@ export function DiscountCtl({ value, set, id, actual = null, display = 'whole' }
           <p className="check is-wait">Checking Recurly…</p>
         ) : ok ? (
           <p className="check is-ok">✓ {offerName(value)} in Recurly</p>
-        ) : c?.state === 'plan' ? (
+        ) : c === 'plan' ? (
           <p className="check is-bad">
             This code doesn’t apply to {plan(id).name} in Recurly. It works on {r.plans.map((x) => plan(x).name).join(', ')}.
           </p>
+        ) : c === 'upgrade' ? (
+          <p className="check is-bad">This code is for members who upgrade. Those offers are set in Lifecycle Management.</p>
         ) : (
           <p className="check is-bad">There’s no code called “{value.code}” in Recurly. Check the spelling or remove the discount.</p>
         ))}

@@ -2,12 +2,12 @@ import { useEffect, useRef, useState, type MouseEvent, type ReactNode } from 're
 import { faArrowLeft, faDesktop, faExpand, faMobileScreen, faMoon, faSun } from '@fortawesome/free-solid-svg-icons';
 import { Fa } from './Icon';
 import { cx, Seg, Toggle, useCanEdit, useModal } from './Setting';
-import { MEMBER_PLANS, PLAN_FIELDS, fieldLabel, plan, scopeName, type PlanId, type Scope } from '../data';
+import { AB_CHECKOUT, CHECKOUT, MEMBER_PLANS, PLAN_FIELDS, fieldLabel, plan, scopeName, type PlanId, type Scope } from '../data';
 import { changedKeys, get, getPlans, hasCard, isMember, ofEveryone, panelFor, parentValue, show, stepForPanel, testFor, testReach, useDraft, useStore, viewerOn, withCard, type Draft, type Viewer } from '../store';
-import { ALL, openField, screensOf } from '../focus';
+import { ALL, closeChange, needsCard, openField, pickPerson, screensOf } from '../focus';
 import { Flow, Stage } from '../preview/Flow';
-import { resolveCfg, stepAt, stepsFor, visiblePlans } from '../preview/resolve';
-import { diffKeys, editableText, pickedFirst, spotsFor, useRetag } from '../preview/spots';
+import { oneScreen, resolveCfg, stepAt, stepsFor, visiblePlans } from '../preview/resolve';
+import { diffKeys, editKey, editableText, pickedFirst, spotsFor, useRetag } from '../preview/spots';
 import { Pane, type Side } from './Pane';
 
 function useView() {
@@ -26,11 +26,17 @@ function useView() {
 
 export const onlyMembers = (scope: Scope) => scope === 'manageMembershipOffer' || scope === 'profile';
 
+// going to No account and back keeps the plan you had
+let lastAccount: Viewer = 'new';
+
 // No account, or an account: the plan it has, and whether there's a card on file. The card changes the whole flow,
-// since the plans and the payment become one screen
-export function Who({ scope, viewer, cur, set }: { scope: Scope; viewer: Viewer; cur: PlanId; set: (x: { viewer?: Viewer; cur?: PlanId }) => void }) {
+// since the plans and the payment become one screen. In a drawer they don't, so before V3 it has nothing to show there
+export function Who({ scope, viewer, cur, popup, set }: { scope: Scope; viewer: Viewer; cur: PlanId; popup: boolean; set: (x: { viewer?: Viewer; cur?: PlanId }) => void }) {
   const members = onlyMembers(scope);
   const account = viewer !== 'anon';
+  useEffect(() => {
+    if (account && !members) lastAccount = viewer;
+  }, [viewer, account, members]);
   return (
     <div className="pv-who">
       {members ? (
@@ -38,7 +44,7 @@ export function Who({ scope, viewer, cur, set }: { scope: Scope; viewer: Viewer;
       ) : (
         <Seg
           value={account ? 'account' : 'anon'}
-          set={(x) => (x === 'account') !== account && set({ viewer: x === 'account' ? 'new' : 'anon' })}
+          set={(x) => (x === 'account') !== account && set({ viewer: x === 'account' ? lastAccount : 'anon' })}
           options={[
             { value: 'anon', label: 'No account', title: 'Someone who isn’t signed in' },
             { value: 'account', label: 'Account', title: 'Someone who is signed in' },
@@ -64,7 +70,7 @@ export function Who({ scope, viewer, cur, set }: { scope: Scope; viewer: Viewer;
           </select>
         </label>
       )}
-      {account && scope !== 'profile' && <Toggle free on={hasCard(viewer)} set={(x) => set({ viewer: withCard(viewer, x) })} label="Express Checkout" />}
+      {account && scope !== 'profile' && (CHECKOUT || popup) && <Toggle free on={hasCard(viewer)} set={(x) => set({ viewer: withCard(viewer, x) })} label="Express Checkout" />}
     </div>
   );
 }
@@ -74,13 +80,14 @@ export const cardOn = (before: Viewer, after?: Viewer) => !!after && hasCard(aft
 // the one for the page you're editing
 function WhoHere() {
   const { d, scope, v, pv, viewer } = useView();
-  const setPv = useStore((s) => s.setPv);
   const panel = useStore((s) => s.panel);
   // switching keeps the tab you're on, and shows its screen
   const step = (who: Viewer) => Math.max(0, stepAt(stepsFor(scope, resolveCfg(d, scope, v), who) as string[], cardOn(viewer, who) ? 'Checkout' : stepForPanel(panel)));
-  return <Who scope={scope} viewer={viewer} cur={pv.cur} set={(x) => setPv(x.viewer && x.viewer !== viewer ? { ...x, step: step(x.viewer) } : x)} />;
+  return <Who scope={scope} viewer={viewer} cur={pv.cur} popup={get(d, scope, 'paywall.layout', v) === 'modal'} set={(x) => pickPerson(x, x.viewer && x.viewer !== viewer ? step(x.viewer) : undefined)} />;
 }
 
+// a click in the preview goes to another screen only when there is one
+export const within = (n: number, steps: string[]) => n >= 0 && n < steps.length;
 const paying = (step: string) => step === 'Checkout' || step === 'Add card';
 
 export function Device() {
@@ -155,6 +162,8 @@ function Split({ onEdit }: { onEdit?: (k: string) => void }) {
   // screens are matched by name: a pop-up and a drawer don't have the same ones
   const steps = sides.map((s) => stepsFor(scope, s.cfg, viewer) as string[]);
   const now = steps[1][Math.min(pv.step, steps[1].length - 1)];
+  // the pop-up can have the plans and the payment on one screen, and a drawer never does: there, it's the plans that match
+  const match = (i: number) => (i === 0 && now === 'Checkout' && !(one && needsCard(one)) && oneScreen(sides[1].cfg.layout, viewer) && !oneScreen(sides[0].cfg.layout, viewer) ? 'Paywall' : now);
   return (
     <div className={cx('hs-cols', `is-${pv.device}`, v && 'is-variant', hasCard(viewer) && paying(now) && 'is-tall')}>
       {sides.map((s, i) => (
@@ -165,8 +174,8 @@ function Split({ onEdit }: { onEdit?: (k: string) => void }) {
           scope={scope}
           viewer={viewer}
           cur={pv.cur}
-          step={Math.max(0, stepAt(steps[i], now))}
-          onStep={(n) => setPv({ step: Math.max(0, stepAt(steps[1], steps[i][n])) })}
+          step={Math.max(0, stepAt(steps[i], match(i)))}
+          onStep={(n) => within(n, steps[i]) && setPv({ step: Math.max(0, stepAt(steps[1], steps[i][n])) })}
           keys={keys}
           plans={[...(keys.has('plans.list') ? lists[i].filter((p) => !lists[1 - i].includes(p)) : []), ...pickedFirst(keys, s.cfg, viewer, pv.cur)]}
           offers={[]}
@@ -194,6 +203,9 @@ function caption(d: Draft, scope: Scope, v: string | null, viewer: Viewer, cur: 
   return '';
 }
 
+const crowd = (v: Viewer, cur: PlanId) => (v === 'anon' ? 'People without an account' : `${isMember(v) ? plan(cur).name : 'Free'} members`);
+const short = (v: Viewer, cur: PlanId) => (v === 'anon' ? 'No account' : isMember(v) ? plan(cur).name : 'Free');
+
 export function PreviewPanel() {
   const { d, scope, v, t, pv, viewer, diff } = useView();
   const setPv = useStore((s) => s.setPv);
@@ -201,6 +213,7 @@ export function PreviewPanel() {
   const cfg = resolveCfg(d, scope, v);
   const canEdit = useCanEdit();
   const steps = stepsFor(scope, cfg, viewer);
+  const tip = scope === 'profile' ? '' : !canEdit ? (steps.length > 1 ? 'Click through to see each screen.' : '') : CHECKOUT || oneScreen(cfg.layout, viewer) ? 'Click a title or a line of text to change it.' : 'Click a title, a line of text or the button to change it.';
   const cap = caption(d, scope, v, viewer, pv.cur, steps[Math.min(pv.step, steps.length - 1)]);
   const area = useRef<HTMLDivElement>(null);
   const spots = spotsFor(d, scope, v, viewer);
@@ -211,7 +224,7 @@ export function PreviewPanel() {
     e.preventDefault();
     e.stopPropagation();
     // what a member clicks is the members' title, even while it's the same as everyone's
-    const k = el.dataset.edit!;
+    const k = editKey(el, area.current, spots);
     openField(k === 'paywall.title' && isMember(viewer) ? 'paywall.upgradeTitle' : k);
   };
   return (
@@ -233,17 +246,24 @@ export function PreviewPanel() {
       ) : (
         <div className={cx('pv-area', canEdit && 'can-edit')} ref={area} onClickCapture={canEdit ? onClick : undefined}>
           <Stage device={pv.device} theme={pv.theme} fit="contain">
-            <Flow cfg={cfg} scope={scope} viewer={viewer} cur={pv.cur} device={pv.device} step={pv.step} onStep={(step) => setPv({ step })} offers={offers} />
+            <Flow cfg={cfg} scope={scope} viewer={viewer} cur={pv.cur} device={pv.device} step={pv.step} onStep={(step) => within(step, stepsFor(scope, cfg, viewer)) && setPv({ step })} offers={offers} />
           </Stage>
         </div>
       )}
       <div className="pv-foot">
         <StepsHere />
-        {diff ? (
-          <button type="button" className="link pv-one" onClick={() => setPv({ diff: null })}>
+        {pv.back ? (
+          <p className="pv-cap">
+            {`${crowd(viewerOn(scope, pv.back.viewer), pv.back.cur)} don’t see this. Showing ${short(viewer, pv.cur)}. `}
+            <button type="button" className="link" onClick={closeChange}>
+              Back to {short(viewerOn(scope, pv.back.viewer), pv.back.cur)}
+            </button>
+          </p>
+        ) : diff ? (
+          <button type="button" className="link pv-one" onClick={closeChange}>
             Show only {v ? t?.variants.find((x) => x.id === v)?.name : scopeName(scope)}
           </button>
-        ) : cap ? <p className="pv-cap">{cap}</p> : <p className="pv-tip">{canEdit ? 'Click a title or a line of text to change it.' : 'Click through to see each screen.'}</p>}
+        ) : cap ? <p className="pv-cap">{cap}</p> : tip && <p className="pv-tip">{tip}</p>}
       </div>
     </div>
   );
@@ -278,7 +298,7 @@ export function FullPreview() {
       ) : (
         <div className="fs-stage">
           <Stage device={pv.device} theme={pv.theme} fit="contain" max={1}>
-            <Flow cfg={cfg} scope={scope} viewer={viewer} cur={pv.cur} device={pv.device} step={pv.step} onStep={(step) => setPv({ step })} offers={offers} />
+            <Flow cfg={cfg} scope={scope} viewer={viewer} cur={pv.cur} device={pv.device} step={pv.step} onStep={(step) => within(step, stepsFor(scope, cfg, viewer)) && setPv({ step })} offers={offers} />
           </Stage>
         </div>
       )}
@@ -324,7 +344,7 @@ export function Compare() {
   // the editor stays on the same screen for when this closes
   const goTo = (name: string, who: { viewer?: Viewer; cur?: PlanId } = {}) => {
     setScreen(name);
-    setPv({ ...who, step: Math.max(0, stepAt(mine, name)) });
+    pickPerson(who, Math.max(0, stepAt(mine, name)));
   };
   const part = (k: string, v: string) => panelFor(d, scope, k, v);
   // the screens where some version is different, for whoever is on
@@ -345,7 +365,7 @@ export function Compare() {
   return (
     <dialog className="fs" {...modal} aria-label="Compare versions">
       <Bar title={t.name} onClose={close}>
-        <Who scope={scope} viewer={viewer} cur={pv.cur} set={(x) => (x.viewer && x.viewer !== viewer ? goTo(cardOn(viewer, x.viewer) ? 'Checkout' : now === 'Add card' ? 'Checkout' : now, x) : setPv(x))} />
+        <Who scope={scope} viewer={viewer} cur={pv.cur} popup={t.variants.some((x) => get(d, scope, 'paywall.layout', x.id === 'a' ? null : x.id) === 'modal')} set={(x) => (x.viewer && x.viewer !== viewer ? goTo(cardOn(viewer, x.viewer) ? 'Checkout' : now === 'Add card' ? 'Checkout' : now, x) : pickPerson(x))} />
       </Bar>
       <div className="fs-cols" style={{ gridTemplateColumns: `repeat(${t.variants.length}, minmax(0, 1fr))` }}>
         {t.variants.map((x, i) => {
@@ -365,7 +385,7 @@ export function Compare() {
               </div>
               <div className="fs-col-stage">
                 <Stage device={pv.device} theme={pv.theme} fit="contain" max={1}>
-                  <Flow cfg={cfg} scope={scope} viewer={viewer} cur={pv.cur} device={pv.device} step={Math.max(0, stepAt(steps, now))} onStep={(n) => goTo(steps[n])} offers={offers} />
+                  <Flow cfg={cfg} scope={scope} viewer={viewer} cur={pv.cur} device={pv.device} step={Math.max(0, stepAt(steps, now))} onStep={(n) => within(n, steps) && goTo(steps[n])} offers={offers} />
                 </Stage>
               </div>
               {/* what this version changes, by part of the flow */}
@@ -378,7 +398,7 @@ export function Compare() {
                     if (!mine.length) return null;
                     return (
                       <li key={p}>
-                        <b>{PART_NAMES[p]}</b>
+                        {AB_CHECKOUT && <b>{PART_NAMES[p]}</b>}
                         {inFewWords(mine, (k) => show(get(d, scope, k, x.id), k, pv.theme === 'dark')).map((line) => (
                           <span key={line}>{line}</span>
                         ))}

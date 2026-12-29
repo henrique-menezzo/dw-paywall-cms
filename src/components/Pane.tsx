@@ -3,7 +3,7 @@ import type { PlanId, Scope } from '../data';
 import { useStore, type Draft, type Viewer } from '../store';
 import { Flow, Stage } from '../preview/Flow';
 import type { Cfg } from '../preview/resolve';
-import { editableText, spotsFor, tintChanges, useRetag } from '../preview/spots';
+import { editKey, editableText, spotsFor, tintChanges, useRetag } from '../preview/spots';
 import { cx } from './Setting';
 
 export type Side = { name: string; d: Draft; v: string | null };
@@ -38,7 +38,7 @@ export function Pane({ side, value, scope, viewer, cur, step, onStep, keys, plan
     if (!el || !onEdit) return;
     e.preventDefault();
     e.stopPropagation();
-    onEdit(el.dataset.edit!);
+    onEdit(editKey(el, area.current, spots));
   };
   // bring the picked change into view when it's further down the pop-up
   useEffect(() => {

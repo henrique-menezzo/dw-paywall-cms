@@ -1,6 +1,6 @@
-import { plan, type Discount, type Display, type PlanId } from './data';
+import { plan, type Display, type Intro, type PlanId } from './data';
 
-// GROW-1626: enter the real billed price, the paywall derives the rest. Annual plans are shown per month
+// GROW-1626: the paywall gets the real billed price and derives the rest. Annual plans are shown per month
 // (price ÷ 12) and the display format always rounds UP, never down.
 const EPS = 1e-9;
 export function roundUp(x: number, mode: Display): number {
@@ -15,7 +15,7 @@ export function fmt(x: number, mode: Display): string {
 export const money = (x: number) => '$' + x.toLocaleString('en-US', { minimumFractionDigits: x % 1 ? 2 : 0, maximumFractionDigits: 2 });
 export const money2 = (x: number) => '$' + x.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
 
-export type PriceInput = { id: PlanId; actual: number | null; display: Display; discount: Discount };
+export type PriceInput = { id: PlanId; display: Display; discount?: { pct: number; intro?: Intro } | null };
 export type Price = {
   big: string; // what the card shows big, e.g. $6
   per: string; // /mo or ''
@@ -26,9 +26,9 @@ export type Price = {
   off?: number; // discount %
 };
 
-export function price({ id, actual, display, discount }: PriceInput): Price {
+export function price({ id, display, discount }: PriceInput): Price {
   const p = plan(id);
-  const full = actual ?? p.price;
+  const full = p.price;
   if (discount?.intro) {
     const { price: first, months, then } = discount.intro;
     return { big: money2(first), per: '', billed: `First ${months} months for ${money2(first)}, then ${money2(then)}/yr.`, first, full };

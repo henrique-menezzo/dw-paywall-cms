@@ -1,5 +1,5 @@
 import { useEffect, type RefObject } from 'react';
-import { PLANS, type PlanId, type Scope } from '../data';
+import { CHECKOUT, PLANS, canChange, profileAllows, type PlanId, type Scope } from '../data';
 import { get, isMember, same, type Draft, type Viewer } from '../store';
 import { opensOn, planView, visiblePlans, type Cfg } from './resolve';
 
@@ -23,7 +23,7 @@ export function spotsFor(d: Draft, scope: Scope, v: string | null, viewer: Viewe
   };
   const keys = new Set([...Object.keys(d.defaults), ...Object.keys(d.overrides[scope] ?? {})]);
   for (const k of keys) {
-    if (k.startsWith('plan.') || k.startsWith('rollout.') || k === 'paywall.layout') continue;
+    if (k.startsWith('plan.') || k.startsWith('rollout.') || k === 'paywall.layout' || !canChange(k, !!v)) continue;
     const val = get(d, scope, k, v);
     if (typeof val === 'string') add(k, val);
   }
@@ -33,6 +33,8 @@ export function spotsFor(d: Draft, scope: Scope, v: string | null, viewer: Viewe
     if (p.desc) add(`plan.${id}.desc`, p.desc, id);
     if (p.cta) add(`plan.${id}.cta`, p.cta, id);
   }
+  // Profile only has the list of plans, and none of their text
+  if (scope === 'profile') return out.filter((s) => profileAllows(s.key));
   // members see the upgrade title when there is one
   if (isMember(viewer)) out.sort((a, b) => Number(b.key === 'paywall.upgradeTitle') - Number(a.key === 'paywall.upgradeTitle'));
   return out;
@@ -49,6 +51,8 @@ function lines(stage: HTMLElement, sel: string, each: (el: HTMLElement, text: st
   });
 }
 
+// the paywall's button, in the drawers and in the pop-up
+const BUTTON = '.dw-cta, .dw-cm-cta';
 // text inside a button or link stays a button: clicking it moves through the flow
 export function editableText(stage: HTMLElement, spots: Spot[]) {
   stage.querySelectorAll('[data-edit]').forEach((el) => el.removeAttribute('data-edit'));
@@ -57,6 +61,17 @@ export function editableText(stage: HTMLElement, spots: Spot[]) {
     const hit = spots.find((s) => s.re.test(t));
     if (hit) el.setAttribute('data-edit', hit.key);
   });
+  // with no checkout to go to yet, the paywall's button opens its own text
+  if (!CHECKOUT)
+    stage.querySelectorAll(BUTTON).forEach((el) => {
+      const t = norm(el.textContent ?? '');
+      if (spots.some((s) => /^(paywall|plan\.\w+)\.cta$/.test(s.key) && s.re.test(t))) el.setAttribute('data-edit', 'paywall.cta');
+    });
+}
+// the setting behind what was clicked. A plan with its own button label has that one on the button while it's picked
+export function editKey(el: HTMLElement, stage: HTMLElement | null, spots: Spot[]): string {
+  const own = el.matches(BUTTON) && `plan.${stage?.querySelector<HTMLElement>('[data-plan][aria-checked="true"]')?.dataset.plan}.cta`;
+  return own && spots.some((s) => s.key === own) ? own : el.dataset.edit!;
 }
 
 // what's different on a place between two versions, counting what it gets from Default
@@ -71,12 +86,12 @@ export function pickedFirst(keys: Set<string>, cfg: Cfg, viewer: Viewer, cur: Pl
   return id ? [id] : [];
 }
 
-// a soft tint behind what changed: the text itself, or the whole plan when it's the price, the badge or the discount
+// a soft tint behind what changed: the text itself, or the whole plan when it's the price, a badge or the discount
 export function tintChanges(stage: HTMLElement, spots: Spot[], keys: Set<string>, plans: PlanId[], offers: string[]) {
   stage.querySelectorAll('[data-changed]').forEach((el) => el.removeAttribute('data-changed'));
   const mark = (sel: string, key: string) => stage.querySelectorAll(sel).forEach((el) => el.setAttribute('data-changed', key));
   for (const k of keys) {
-    const m = k.match(/^plan\.(\w+)\.(badge|discount|discountBadge|display|actual)$/);
+    const m = k.match(/^plan\.(\w+)\.(badge|discount|discountBadge|display)$/);
     if (m) mark(`[data-plan="${m[1]}"]`, `plan.${m[1]}`);
   }
   plans.forEach((id) => mark(`[data-plan="${id}"]`, `plan.${id}`));

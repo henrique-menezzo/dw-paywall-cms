@@ -216,7 +216,7 @@ export function GuideEditor({ route, id }: { route: Route; id: string }) {
               placeholder={
                 pasted && !draft.sections.length
                   ? 'Optional. One line on what this helps people do.'
-                  : `One line on what this helps people do. For example: Add an offer to one plan and get it live.`
+                  : `One line on what this helps people do. For example: Change the title on one paywall and get it live.`
               }
             />
             <p className="da-meta">

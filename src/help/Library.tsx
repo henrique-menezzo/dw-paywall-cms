@@ -9,7 +9,7 @@ import { TOPICS, topicById, type Topic as TopicType } from './topics';
 import { setParam, type Route } from './router';
 import { DocsNav } from './DocsNav';
 
-const POPULAR = ['change-a-paywall', 'discounts', 'copy-overrides', 'publish'];
+const POPULAR = ['change-a-paywall', 'plans', 'copy-overrides', 'publish'];
 
 function GuideRows({ ids }: { ids: string[] }) {
   return (

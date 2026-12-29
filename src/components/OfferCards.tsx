@@ -1,8 +1,10 @@
+import { useEffect } from 'react';
 import { faArrowLeft, faChevronDown, faChevronRight, faImage } from '@fortawesome/free-solid-svg-icons';
 import { Fa } from './Icon';
-import { MEMBER_PLANS, PLANS, plan, type Discount, type OfferCard, type PlanId } from '../data';
+import { MEMBER_PLANS, PLANS, offerFor, offerName, plan, type OfferCard, type PlanId } from '../data';
+import { showOffer } from '../focus';
 import { money } from '../price';
-import { get, useDraft, useStore } from '../store';
+import { useStore } from '../store';
 import { BadgeColors, Card, Chips, cx, Plain, Text, Toggle, useCanEdit } from './Setting';
 
 const B = import.meta.env.BASE_URL + 'img/';
@@ -13,11 +15,10 @@ function OfferEditor({ o, onBack, many }: { o: OfferCard; onBack: () => void; ma
   const edit = useStore((s) => s.editOffer);
   const remove = useStore((s) => s.removeOffer);
   const add = useStore((s) => s.addOffer);
-  const setPv = useStore((s) => s.setPv);
   const canEdit = useCanEdit();
-  const d = useDraft();
   const e = (patch: Partial<OfferCard>) => edit(o.id, patch);
-  const disc = get(d, 'manageMembershipOffer', `plan.${o.targetPlan}.discount`) as Discount;
+  // what they pay is set in Lifecycle Management
+  const disc = offerFor(o.targetPlan);
   const target = plan(o.targetPlan);
   const first = disc ? Math.round(target.price * (1 - disc.pct / 100) * 100) / 100 : target.price;
   const saved = Math.round((target.price - first) * 100) / 100;
@@ -42,16 +43,12 @@ function OfferEditor({ o, onBack, many }: { o: OfferCard; onBack: () => void; ma
       <Plain label="Who sees it" hint={bad.length ? undefined : 'Members on these plans see it on Manage Membership.'}>
         <Chips<PlanId>
           value={o.sourcePlans}
-          set={(sourcePlans) => {
-            e({ sourcePlans });
-            const added = sourcePlans.find((p) => !o.sourcePlans.includes(p));
-            if (added) setPv({ cur: added, step: 0 });
-          }}
+          set={(sourcePlans) => e({ sourcePlans })}
           options={MEMBER_PLANS.map((p) => ({ value: p, label: plan(p).name, off: plan(p).rank >= target.rank }))}
         />
         {bad.length > 0 && <p className="warn">{bad.map((p) => plan(p).name).join(', ')} members can’t upgrade to {target.name}.</p>}
       </Plain>
-      <Plain label="Upgrades them to" hint={disc ? `${disc.pct}% off with ${disc.code}: ${money(first)} the first year, then ${money(target.price)}.` : `Full price, ${money(target.price)}.`}>
+      <Plain label="Upgrades them to" hint={`${disc ? `${offerName(disc)}: ${money(first)} the first year, then ${money(target.price)}` : `Full price, ${money(target.price)}`}. Set in Lifecycle Management.`}>
         <label className="sel">
           <select value={o.targetPlan} onChange={(ev) => e({ targetPlan: ev.target.value as PlanId })}>
             {PLANS.filter((p) => p.rank > 0).map((p) => (
@@ -63,10 +60,12 @@ function OfferEditor({ o, onBack, many }: { o: OfferCard; onBack: () => void; ma
           <Fa icon={faChevronDown} size={11} />
         </label>
       </Plain>
-      <div className="f is-row">
-        <span className="f-label">{disc ? `Show “${disc.pct}% OFF” on the card` : 'Show the discount on the card'}</span>
-        <Toggle on={o.discountBadge} set={(on) => e({ discountBadge: on })} name="Show the discount on the card" />
-      </div>
+      {disc && (
+        <div className="f is-row">
+          <span className="f-label">{`Show “${offerName(disc).toUpperCase()}” on the card`}</span>
+          <Toggle on={o.discountBadge} set={(on) => e({ discountBadge: on })} name="Show the discount on the card" />
+        </div>
+      )}
       </Card>
       <Card title="Image" help="offer-image">
       <Plain label="Image">
@@ -138,10 +137,14 @@ export function OfferCards() {
   const open = useStore((s) => s.openOffer);
   const setOpen = useStore((s) => s.setOpenOffer);
   const add = useStore((s) => s.addOffer);
-  const setPv = useStore((s) => s.setPv);
   const canEdit = useCanEdit();
   const many = offers.length > 1;
   const cur = offers.find((o) => o.id === open) ?? (!many ? offers[0] : undefined);
+  // it opens on a member who gets this card
+  const at = cur?.id;
+  useEffect(() => {
+    if (cur) showOffer(cur.sourcePlans);
+  }, [at]); // eslint-disable-line react-hooks/exhaustive-deps
   if (cur) return <OfferEditor o={cur} many={many} onBack={() => setOpen(null)} />;
   return (
     <Card title="Offer cards" help="offer-card">
@@ -151,10 +154,7 @@ export function OfferCards() {
             <button
               type="button"
               className="pl-main"
-              onClick={() => {
-                setOpen(o.id);
-                setPv({ step: 0 });
-              }}
+              onClick={() => setOpen(o.id)}
             >
               <span className="pl-thumb">{o.image ? <img src={src(o.image)} alt="" /> : <Fa icon={faImage} size={12} />}</span>
               <span className="pl-name">{o.headline || 'Untitled card'}</span>

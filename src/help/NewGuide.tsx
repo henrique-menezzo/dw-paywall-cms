@@ -61,8 +61,8 @@ export function NewGuide({ topic: at, onClose }: { topic?: string | null; onClos
         <span className="cm-label">
           Title <i>*</i>
         </span>
-        <input className="cm-input" value={title} onChange={(e) => setTitle(e.target.value)} placeholder="Set up a Black Friday offer" autoFocus={!!topic} />
-        <Hint>Say what people will get done, like “Add a discount.”</Hint>
+        <input className="cm-input" value={title} onChange={(e) => setTitle(e.target.value)} placeholder="Set up a Black Friday paywall" autoFocus={!!topic} />
+        <Hint>Say what people will get done, like “Add a plan.”</Hint>
       </label>
 
       <div className="cm-field">

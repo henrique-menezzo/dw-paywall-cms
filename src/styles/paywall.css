@@ -330,25 +330,8 @@ code {
   color: var(--soft);
   cursor: default;
 }
-.ov-discs {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 4px 14px;
-}
-.ov-disc {
-  display: inline-flex;
-  align-items: center;
-  gap: 6px;
-  font-family: var(--mono);
-  font-size: 13px;
-  color: var(--muted);
-  white-space: nowrap;
-}
-.ov-disc.is-bad {
-  color: var(--bad);
-}
-.ov-default .ov-disc {
-  color: var(--ink);
+.ov-plans {
+  text-wrap: pretty;
 }
 .ov-muted {
   color: var(--soft);
@@ -502,6 +485,33 @@ code {
 }
 .f.is-row .f-label {
   font-size: 14px;
+}
+/* what a plan costs: only to read */
+.pr dl {
+  margin: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+.pr dl div {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  gap: 2px 16px;
+  font-size: 14px;
+  line-height: 20px;
+}
+.pr dt {
+  font-weight: 600;
+  color: var(--ink-2);
+}
+.pr dd {
+  margin: 0;
+  color: var(--ink);
+}
+/* there to see, can't be changed yet */
+.ctl.is-soon {
+  opacity: 0.45;
 }
 .f-label.is-quiet {
   color: var(--soft);
@@ -703,6 +713,9 @@ code {
   font-family: var(--mono);
   font-size: 14px;
 }
+.i.is-code::-webkit-calendar-picker-indicator {
+  display: none !important;
+}
 .sel {
   position: relative;
   display: block;
@@ -882,19 +895,6 @@ code {
 }
 .badge-ctl .i {
   max-width: 260px;
-}
-.money {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  font-size: 15px;
-  color: var(--muted);
-}
-.money .i {
-  width: 120px;
-}
-.money small {
-  font-size: 13px;
 }
 .disc {
   display: flex;
@@ -1128,9 +1128,11 @@ code {
 .pm-row .pl-name {
   padding: 6px 0;
 }
-.pm-row > :disabled .pl-name,
-.pm-row > :disabled .pl-price {
-  color: var(--soft);
+.pl-none {
+  padding: 10px 12px;
+  font-size: 14px;
+  line-height: 20px;
+  color: var(--muted);
 }
 .pl-thumb {
   flex-shrink: 0;
@@ -1343,6 +1345,9 @@ code {
   align-items: center;
   gap: 6px;
   padding: 10px 14px;
+}
+.pv-foot:empty {
+  display: none;
 }
 .pv-steps {
   display: flex;
@@ -1882,10 +1887,6 @@ code {
     grid-template-columns: minmax(0, 1.3fr) minmax(0, 0.8fr) minmax(0, 1.1fr) 124px 12px;
     gap: 12px;
   }
-  .ov-disc {
-    white-space: normal;
-    overflow-wrap: anywhere;
-  }
   .pv-bar .seg:not(.is-icons) button {
     padding-inline: 8px;
   }
@@ -2027,12 +2028,12 @@ dialog.fs {
 }
 
 /* ---------- click text in the preview to edit it ---------- */
-:is(.pv-area, .fs-col-stage).can-edit .pv-stage [data-edit] {
+:is(.pv-area, .fs-col-stage).can-edit .pv-stage [data-edit]:not(.dw-cta, .dw-cm-cta) {
   cursor: text;
   border-radius: 4px;
   transition: background-color 0.15s;
 }
-.pv-area.can-edit .pv-stage [data-edit]:hover {
+.pv-area.can-edit .pv-stage [data-edit]:not(.dw-cta, .dw-cm-cta):hover {
   background-color: rgba(47, 91, 211, 0.12);
 }
 .f.is-found {
@@ -2071,17 +2072,6 @@ dialog.fs {
   .pv-area.can-edit .pv-stage [data-edit] {
     transition: none;
   }
-}
-
-.pd-move {
-  display: inline-flex;
-  gap: 16px;
-  margin-right: auto;
-}
-.pd-move .link:disabled {
-  color: var(--soft);
-  opacity: 0.6;
-  cursor: default;
 }
 
 #page-title:focus {
@@ -2588,9 +2578,6 @@ button.ver:hover {
 }
 .c-user-menu button[aria-pressed='true'] {
   font-weight: 700;
-}
-.i.is-code::-webkit-calendar-picker-indicator {
-  display: none !important;
 }
 .pv-steps .dot {
   margin-left: 6px;

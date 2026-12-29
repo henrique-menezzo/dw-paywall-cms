@@ -1,26 +1,22 @@
 import { useState } from 'react';
 import { faChevronDown, faChevronRight } from '@fortawesome/free-solid-svg-icons';
 import { Fa } from '../components/Icon';
-import { Crumbs, liveDiscounts } from '../components/Page';
+import { Crumbs } from '../components/Page';
 import { OverrideList, plural } from '../components/Overrides';
 import { PublishButton } from '../components/Publish';
 import { cx } from '../components/Setting';
-import { AB, HOME, INITIATORS, LAYOUT_NAMES, scopeName, type Layout, type Scope } from '../data';
+import { AB, HOME, INITIATORS, LAYOUT_NAMES, hasOffer, offerName, plan, scopeName, type Discount, type Layout, type PlanId, type Scope } from '../data';
 import { seeChange } from '../focus';
-import { changedKeys, dayTime, get, scheduledIn, testFor, useDraft, useStore, type Draft } from '../store';
+import { changedKeys, dayTime, get, getPlans, getStr, scheduledIn, testFor, useDraft, useStore, type Draft } from '../store';
 
-function Discounts({ d, scope }: { d: Draft; scope: Scope }) {
-  const list = liveDiscounts(d, scope);
-  if (!list.length) return <span className="ov-muted">Full price</span>;
-  return (
-    <span className="ov-discs">
-      {list.map((x) => (
-        <span key={x.code + x.name} className={cx('ov-disc', x.bad && 'is-bad')} title={x.plans.join(', ')}>
-          {x.code} · {x.name.replace(' off', '')}
-        </span>
-      ))}
-    </span>
-  );
+// which plans it shows, in order, and what's off for someone without a subscription
+function Plans({ d, scope }: { d: Draft; scope: Scope }) {
+  const list = getPlans(d, scope);
+  const name = (id: PlanId) => {
+    const off = scope === 'profile' || scope === 'manageMembershipOffer' ? null : (get(d, scope, `plan.${id}.discount`) as Discount | null);
+    return `${getStr(d, scope, `plan.${id}.title`) || plan(id).name}${hasOffer(off) ? ` (${offerName(off)})` : ''}`;
+  };
+  return <span className="ov-plans">{list.length ? list.map(name).join(', ') : 'No plans'}</span>;
 }
 
 function opensAs(d: Draft, scope: Scope) {
@@ -58,7 +54,7 @@ function Row({ scope }: { scope: Scope }) {
           {t && <em className={cx('pill', t.status === 'live' && 'is-live')}>{`Test ${t.status === 'live' ? 'live' : 'draft'}`}</em>}
         </span>
         <span>{profile ? '' : opensAs(d, scope)}</span>
-        <Discounts d={d} scope={scope} />
+        <Plans d={d} scope={scope} />
         <span>
           {keys.length ? (
             <button type="button" className="ovr-btn" aria-expanded={open} onClick={() => setOpen(!open)}>
@@ -107,7 +103,7 @@ export function Overview() {
           <small>Every initiator starts from these</small>
         </span>
         <span>{opensAs(d, 'default')}</span>
-        <Discounts d={d} scope="default" />
+        <Plans d={d} scope="default" />
         <span />
         <Fa icon={faChevronRight} size={12} className="ov-chev" />
       </button>
@@ -116,7 +112,7 @@ export function Overview() {
         <div className="ov-row is-head">
           <span>Initiator</span>
           <span>Opens as</span>
-          <span>Discount</span>
+          <span>Plans</span>
           <span>Overrides</span>
         </div>
         {INITIATORS.map((i) => (

@@ -1,6 +1,6 @@
 import type { State } from '../store';
 import type { Shot, Where } from './guides';
-import { needsCard, showField, tabNow } from '../focus';
+import { needsCard, showSetting, tabNow } from '../focus';
 import { insteadOf, openPlace, whereNow } from './place';
 
 // ---------- the help: what the panel shows, and where on the screen it points ----------
@@ -34,13 +34,13 @@ export function ctxOf(s: Pick<State, 'route' | 'scope' | 'panel' | 'openPlan' | 
   if (s.route === 'help') return null;
   if (s.route === 'overview') return { guide: 'change-a-paywall', section: 'pick' };
   if (s.variant) return { guide: 'ab-tests', section: 'edit' };
-  if (s.scope === 'profile') return { guide: 'discounts', section: 'profile' };
+  if (s.scope === 'profile') return { guide: 'plans', section: 'profile' };
   if (s.panel === 'offer') return { guide: 'offer-cards', section: 'who' };
   if (s.openPlan) return { guide: 'change-a-paywall', section: 'plan' };
   return { guide: 'change-a-paywall', section: tabNow() };
 }
 
-// ?how=home, ?how=discounts or ?how=discounts.code opens the panel right there
+// ?how=home, ?how=plans or ?how=plans.price opens the panel right there
 export const howParam = (h: HelpView) => (!h.open ? null : h.guide ? h.guide + (h.section ? '.' + h.section : '') : (h.topic ?? 'home'));
 export function fromHow(how: string | null, isTopic: (id: string) => boolean): HelpView {
   if (!how) return { open: false, guide: null, section: null, topic: null };
@@ -86,7 +86,7 @@ export const helpSlice = (set: (p: Partial<State>) => void, get: () => State): O
     openPlace(to);
     // the field may need another person in the preview, or it isn't on the page
     if (needsCard(target)) get().setPanel('checkout');
-    showField(target);
+    showSetting(target);
     set({ help: { open: true, guide, section, topic: null }, spot: { target, or: insteadOf(target), n: Date.now() } });
   },
   clearSpot: () => set({ spot: null }),
