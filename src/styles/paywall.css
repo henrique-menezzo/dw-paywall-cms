@@ -1682,8 +1682,8 @@ code {
   background:
     linear-gradient(#fff 30%, transparent) top / 100% 36px,
     linear-gradient(transparent, #fff 70%) bottom / 100% 36px,
-    linear-gradient(rgba(0, 0, 0, 0.12), transparent) top / 100% 10px,
-    linear-gradient(transparent, rgba(0, 0, 0, 0.12)) bottom / 100% 10px;
+    linear-gradient(rgba(0, 0, 0, 0.12), transparent) 0 1px / 100% 10px,
+    linear-gradient(transparent, rgba(0, 0, 0, 0.12)) 0 calc(100% - 1px) / 100% 10px;
   background-repeat: no-repeat;
   background-attachment: local, local, scroll, scroll;
   margin: 0;
